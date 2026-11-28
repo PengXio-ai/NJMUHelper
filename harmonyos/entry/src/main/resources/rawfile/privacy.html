@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>隐私政策 · 南依助手（NJMU-Helper）</title>
+<meta name="description" content="南依助手（NJMU-Helper）隐私政策：信息收集与使用、存储与保护、共享与披露、系统权限说明、用户权利、未成年人保护与联系方式。">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg-body: #f5f7fa;
+    --bg-container: #ffffff;
+    --text-primary: #24303c;
+    --text-secondary: #47535f;
+    --text-tertiary: #7b8794;
+    --text-heading: #1a2531;
+    --border-color: #e8ecf1;
+    --border-heading: #dde3ea;
+    --link-color: #1a6fd4;
+    --note-bg: #f2f8ff;
+    --note-border: #3d8bda;
+    --chip-bg: #f2f4f7;
+    --table-border: #e4e8ed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-body: #101418;
+      --bg-container: #191f26;
+      --text-primary: #e6eaf0;
+      --text-secondary: #b3bcc7;
+      --text-tertiary: #8b949f;
+      --text-heading: #f2f6fa;
+      --border-color: #2a323c;
+      --border-heading: #333c47;
+      --link-color: #6cb3f5;
+      --note-bg: #16202b;
+      --note-border: #2f6da8;
+      --chip-bg: #232a33;
+      --table-border: #2e3742;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    padding: 28px 14px 48px;
+    background: var(--bg-body);
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1.78;
+    font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  .container {
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--bg-container);
+    border-radius: 14px;
+    padding: 30px 26px 34px;
+    box-shadow: 0 2px 10px rgba(20, 30, 45, 0.06);
+    border: 1px solid var(--border-color);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .brand-badge {
+    width: 32px; height: 32px; border-radius: 9px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #2f7fd8, #1a5aa8);
+    color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.3px;
+  }
+  .brand span { font-size: 14px; color: var(--text-tertiary); }
+  h1 { font-size: 23px; margin: 0 0 8px; color: var(--text-heading); line-height: 1.35; }
+  .meta { font-size: 13px; color: var(--text-tertiary); margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); }
+  .meta span { display: inline-block; margin-right: 16px; }
+  h2 {
+    font-size: 17px; margin: 30px 0 10px; color: var(--text-heading);
+    padding-bottom: 7px; border-bottom: 1px solid var(--border-heading);
+  }
+  h3 { font-size: 15px; margin: 18px 0 6px; color: var(--text-heading); }
+  p { margin: 9px 0; color: var(--text-secondary); }
+  ul, ol { margin: 9px 0; padding-left: 22px; color: var(--text-secondary); }
+  li { margin: 6px 0; }
+  strong { color: var(--text-primary); font-weight: 600; }
+  a { color: var(--link-color); text-decoration: none; word-break: break-all; }
+  a:hover { text-decoration: underline; }
+  .note {
+    background: var(--note-bg); border-left: 3px solid var(--note-border);
+    padding: 12px 14px; border-radius: 8px; margin: 16px 0;
+    font-size: 14px; color: var(--text-secondary);
+  }
+  /*
+   * 表格三处必修（2026-11-04 修「表格显示问题」）：
+   *  1. table-layout: fixed —— 不加的话 width:17%/36% 这类百分比只是建议值，
+   *     浏览器会按内容最大化，长串一撑就无视百分比，四列瞬间变形。
+   *  2. 单元格断词 —— `ohos.permission.PUBLISH_AGENT_REMINDER` 这种无空格长串
+   *     是不可断点，会直接把单元格撑到超出容器，表格右侧被裁掉看不见。
+   *  3. code 单独给 break-all —— 系统权限名必须允许在任意字符处折行。
+   */
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td {
+    border: 1px solid var(--table-border); padding: 9px 10px; text-align: left;
+    color: var(--text-secondary); vertical-align: top;
+    word-break: break-word; overflow-wrap: anywhere;
+  }
+  th { background: var(--chip-bg); color: var(--text-primary); font-weight: 600; }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px; word-break: break-all; overflow-wrap: anywhere;
+    background: var(--chip-bg); padding: 1px 5px; border-radius: 4px;
+    color: var(--text-primary);
+  }
+  .chip {
+    display: inline-block; background: var(--chip-bg);
+    padding: 2px 8px; border-radius: 6px; font-size: 12.5px; margin: 0 4px 4px 0;
+    color: var(--text-secondary); white-space: nowrap;
+  }
+  .footer { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-tertiary); text-align: center; line-height: 1.7; }
+  @media (max-width: 520px) {
+    body { padding: 14px 10px 32px; font-size: 14.5px; }
+    .container { padding: 22px 16px 26px; border-radius: 12px; }
+    h1 { font-size: 20px; }
+    h2 { font-size: 16px; }
+    table { font-size: 13px; }
+    th, td { padding: 7px 8px; }
+    /* 四列表在手机上平均每列不到 80px，逐格读等于来回横跳，改成「一行一张卡」 */
+    table.t4 { display: block; border: 0; }
+    table.t4 tr:first-child { display: none; }
+    table.t4 tr {
+      display: block; border: 1px solid var(--table-border); border-radius: 10px;
+      margin-bottom: 10px; padding: 4px 2px; background: var(--bg-container);
+    }
+    table.t4 td {
+      display: block; border: 0; padding: 5px 10px;
+    }
+    table.t4 td::before {
+      content: attr(data-label);
+      display: block; font-size: 11.5px; font-weight: 600;
+      color: var(--text-tertiary); margin-bottom: 2px;
+    }
+    table.t4 td:first-child { font-weight: 600; color: var(--text-primary); font-size: 14px; }
+    table.t4 td:first-child::before { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="brand">
+    <div class="brand-badge">NJMU</div>
+    <span>南依助手 · NJMU-Helper</span>
+  </div>
+
+  <h1>隐私政策</h1>
+  <div class="meta">
+    <span>版本：1.0</span>
+    <span>更新日期：2026 年 11 月 4 日</span>
+    <span>生效日期：2026 年 11 月 4 日</span>
+  </div>
+
+  <div class="note">
+    <strong>核心承诺：</strong>本应用为个人开发的<strong>非学校官方</strong>校园辅助工具。
+    我们只在你主动登录时处理必要的账号与教务信息，全部数据<strong>仅保存在你的设备本地</strong>，
+    <strong>不上传至开发者服务器，也不提供给任何第三方</strong>；本应用<strong>不含广告与第三方统计 SDK</strong>，
+    不收集设备标识、位置、通讯录、相册等内容。
+  </div>
+
+  <h2>一、引言与适用范围</h2>
+  <p>1.1 本政策说明「南依助手」（英文名 NJMU-Helper，以下简称"本应用"）在你使用过程中如何处理（收集、使用、存储、共享与保护）相关信息，以及你享有的权利。</p>
+  <p>1.2 本政策适用于本应用的全部功能，包括登录、课程表、成绩查询、考试安排、学业情况、空闲教室查询、校历与通知公告、桌面卡片、个性主题与数据备份恢复等。</p>
+  <p>1.3 本应用为个人开发者作品，<strong>与南京医科大学无隶属关系</strong>，不代表学校官方立场。若你不同意本政策，请勿登录或使用相关功能（可选择"仅浏览功能"，此模式下不会访问学校系统，也不产生任何登录信息）。</p>
+
+  <h2>二、我们处理哪些信息、为何处理</h2>
+  <table class="t4">
+    <tr><th style="width:17%">信息类型</th><th style="width:36%">具体内容</th><th style="width:28%">处理目的</th><th style="width:19%">是否可拒绝</th></tr>
+    <tr>
+      <td data-label="信息类型">账号凭据</td>
+      <td data-label="具体内容">你输入的校园账号（学号）与密码</td>
+      <td data-label="处理目的">向学校官方系统完成身份验证与登录</td>
+      <td data-label="是否可拒绝">不登录则不收集（可使用功能浏览）</td>
+    </tr>
+    <tr>
+      <td data-label="信息类型">教务与校园数据</td>
+      <td data-label="具体内容">课表、成绩、考试安排、学业情况、空闲教室、校历、通知公告等</td>
+      <td data-label="处理目的">在你登录后获取并在本机展示、离线缓存以便快速查看</td>
+      <td data-label="是否可拒绝">不登录则不收集</td>
+    </tr>
+    <tr>
+      <td data-label="信息类型">个性化设置</td>
+      <td data-label="具体内容">主题色、壁纸（含你选择的图片或填写的图片地址）、课表样式、深色模式、桌面卡片配置等</td>
+      <td data-label="处理目的">保存你的偏好，使设置在下一次启动时生效</td>
+      <td data-label="是否可拒绝">可随时在应用内修改或清除</td>
+    </tr>
+    <tr>
+      <td data-label="信息类型">本地运行日志</td>
+      <td data-label="具体内容">应用内"日志"页面记录的操作与错误信息</td>
+      <td data-label="处理目的">便于你自查问题与导出反馈</td>
+      <td data-label="是否可拒绝">仅本地保存，可一键清空；不会自动上传</td>
+    </tr>
+  </table>
+  <p>2.1 我们<strong>不会</strong>收集：你的设备唯一标识（IMEI/OAID 等）、位置信息、通讯录、短信、通话记录、剪贴板内容、相册全量内容、其他应用列表。</p>
+  <p>2.2 我们<strong>不会</strong>将上述信息用于广告推送、用户画像或任何与校园辅助无关的用途。</p>
+  <p>2.3 本应用<strong>无账号体系</strong>：我们不提供注册、登录到自有服务器的账号，你把学号密码保存在本机即可使用。因此不存在"账号注销"环节，删除数据的方式见第六条。</p>
+
+  <h2>三、信息的存储与保护</h2>
+  <p>3.1 <strong>存储位置：</strong>全部信息保存在你的设备上、本应用的私有目录（<span class="chip">应用沙箱</span>）内，其他应用无法直接读取。<strong>不存储在中国大陆以外的地区</strong>（因为不上传）。</p>
+  <p>3.2 <strong>保存形式：</strong>登录密码以<strong>编码/加密形式</strong>保存，不以明文形式存储；教务数据为本地缓存；壁纸为你导入的图片文件。</p>
+  <p>3.3 <strong>保存期限：</strong>在你主动退出登录或卸载本应用前长期保存；卸载应用后，上述本地数据由系统一并删除。你也可以在应用内清除缓存、退出登录或删除已保存的账号与壁纸，以主动删除相关数据。</p>
+  <p>3.4 <strong>安全措施：</strong>我们通过应用沙箱隔离、凭据编码存储、仅在访问学校系统时建立网络连接等方式保护你的信息。请注意：<strong>任何技术措施都无法保证绝对安全</strong>，请同时妥善保管你的设备与账号密码。</p>
+
+  <h2>四、信息的对外提供与第三方说明</h2>
+  <p>4.1 本应用<strong>不会</strong>向开发者或任何第三方出售、出租、共享你的个人信息。</p>
+  <p>4.2 使用过程中必然会与以下对象发生必要的数据交互：</p>
+  <ul>
+    <li><strong>学校官方系统与网站</strong>（教务系统、统一身份认证、新闻网、教务处网站）：用于登录与获取你在校的个人信息，其数据处理适用学校的相关规定；</li>
+    <li><strong>你主动填写的图片地址</strong>（个性主题中的"图像地址"功能）：应用会直接请求该地址下载图片作为壁纸，请自行确认该地址的合法性与可信性；</li>
+    <li><strong>华为系统能力</strong>：应用运行依赖系统提供的网络、网页渲染（WebView）、日历写入与系统备份/恢复能力；当你使用系统级备份时，备份文件由系统在你的账号下管理，本应用不参与其传输；</li>
+    <li><strong>应用分发平台</strong>：通过应用市场分发与更新时，平台的统计与合规处理适用其自身政策。</li>
+  </ul>
+  <p>4.3 本应用<strong>未集成</strong>任何第三方广告、数据统计（如行为埋点）、社交登录或推送 SDK。</p>
+  <p>4.4 仅在以下情形我们才会依法配合提供必要信息：法律法规明确要求、司法机关或行政机关依法定程序提出要求。</p>
+
+  <h2>五、系统权限说明</h2>
+  <p>5.1 本应用仅在实现对应功能时申请必要权限，具体如下：</p>
+  <table>
+    <tr><th style="width:34%">权限</th><th>用途</th></tr>
+    <tr><td><code>ohos.permission.INTERNET</code></td><td>访问学校官方系统获取课程、成绩等信息，以及下载你指定的壁纸图片</td></tr>
+    <tr><td><code>ohos.permission.GET_NETWORK_INFO</code></td><td>判断当前是否联网，离线时给出提示而不是静默失败</td></tr>
+    <tr><td><code>ohos.permission.READ_CALENDAR</code></td><td>在你主动点击「导出到系统日历」时，先读取已有日程以避免重复写入</td></tr>
+    <tr><td><code>ohos.permission.WRITE_CALENDAR</code></td><td>在你主动点击「导出到系统日历」时，将考试安排写入系统日历，便于提醒</td></tr>
+    <tr><td><code>ohos.permission.PUBLISH_AGENT_REMINDER</code></td><td>发布课程与考试的本地提醒（系统日程提醒）</td></tr>
+  </table>
+  <p>5.2 上述权限中，<strong>仅日历的读取与写入会向你弹窗征求同意</strong>，且只在你主动点击"导出到系统日历"时才请求，应用启动时不会弹窗；其余为系统级权限，不会弹出授权框。</p>
+  <p>5.3 <strong>防窥屏能力（可选）</strong>：在支持的设备上提供防偷窥遮罩效果，用于成绩等隐私页面的保护；该能力依赖系统提供的接口，若不支持则相关效果自动关闭。</p>
+  <p>5.4 <strong>文件选择器</strong>：当你选择图片作为壁纸或导出文件时，通过系统文件选择器由你手动指定文件，应用<strong>不申请相册与存储的宽泛权限</strong>。</p>
+  <p>5.5 你可以随时在系统设置中查看或关闭相关权限；关闭后，对应功能可能不可用，但不影响其他功能。</p>
+
+  <h2>六、你的权利</h2>
+  <p>6.1 <strong>查阅与更正：</strong>你可以在应用内查看已保存的账号、主题与课表等设置，并随时修改。</p>
+  <p>6.2 <strong>删除：</strong>你可以退出登录、清除缓存、删除已保存账号或壁纸；如需彻底删除全部数据，可直接卸载本应用。由于本应用无自有账号体系，<strong>卸载即等同于注销</strong>。</p>
+  <p>6.3 <strong>撤回同意：</strong>你可以通过停止使用、卸载应用的方式撤回授权，也可以在系统设置中关闭日历等权限；撤回不影响撤回前基于授权已进行的处理。</p>
+  <p>6.4 <strong>投诉与建议：</strong>如你认为个人信息权益受到侵害，可通过本政策第九条的联系方式与我们联系，我们将在 15 个工作日内答复处理。</p>
+
+  <h2>七、未成年人保护</h2>
+  <p>7.1 本应用面向高校在校学生提供服务，<strong>不面向未满 14 周岁的儿童</strong>，也不会主动收集儿童个人信息。</p>
+  <p>7.2 若你未满 18 周岁，请在监护人陪同下阅读本政策，并在取得监护人同意后使用。</p>
+  <p>7.3 若我们发现在未事先获得监护人同意的情况下收集了未成年人个人信息，将尽快予以删除。</p>
+
+  <h2>八、本政策的更新</h2>
+  <p>8.1 当服务内容、处理范围或法律法规发生变化时，我们可能更新本政策，并在本页面与应用内显著位置（如"关于应用"页面）提示，同时更新版本号与日期。</p>
+  <p>8.2 若更新涉及你的重大权益，我们将在更新生效前以显著方式提示。你不同意更新内容的，可以停止使用并卸载本应用。</p>
+
+  <h2>九、联系我们</h2>
+  <p>9.1 如对本政策或你的个人信息保护有任何疑问、意见或投诉，可通过以下渠道联系开发者：</p>
+  <ul>
+    <li>邮箱：<a href="mailto:peng24@stu.njmu.edu.cn">peng24@stu.njmu.edu.cn</a></li>
+    <li>问题反馈：<a href="https://github.com/PengXio-ai/NJMU-Helper/issues">GitHub Issues</a></li>
+    <li>用户群：<a href="https://qm.qq.com/q/m2CnqD5K36">南医大鸿蒙用户互助群（QQ 241976720）</a></li>
+  </ul>
+  <p>9.2 我们将在收到你的请求后 15 个工作日内处理并答复。</p>
+
+  <div class="note">
+    <strong>再次提示：</strong>本应用为个人开发的非官方工具，与学校无隶属关系；课程、成绩等数据以学校官方系统为准，本应用仅提供展示与辅助，不作为任何官方证明。
+  </div>
+
+  <div class="footer">
+    © 南依助手（NJMU-Helper）· 数据仅存于你的设备本地，不上传、不共享<br>
+    开发者：个人开发者 · 基于 MIT 协议开源 · 本项目为 <a href="https://github.com/FengHDSL/XJAU-Helper">FengHDSL/XJAU-Helper</a> 的衍生项目
+  </div>
+
+</div>
+</body>
+</html>

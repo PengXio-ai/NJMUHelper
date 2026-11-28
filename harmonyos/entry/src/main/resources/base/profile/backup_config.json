@@ -1,0 +1,14 @@
+{
+  "allowToBackupRestore": true,
+  "includes": [
+    "/data/storage/el2/base/preferences/",
+    "/data/storage/el2/base/files/"
+  ],
+  "excludes": [
+    "/data/storage/el2/base/cache/",
+    "/data/storage/el2/base/files/cache/",
+    "/data/storage/el2/base/files/export_img/"
+  ],
+  "fullBackupOnly": false,
+  "restoreDeps": ""
+}

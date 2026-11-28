@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Cliente dos serviços acadêmicos do NJMU"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Tela principal do NJMU Helper"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMU Helper"
+    },
+    {
+      "name": "reason_internet",
+      "value": "Usado para conectar ao sistema acadêmico da universidade (horário e notas)"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "Usado para adicionar provas ao calendário do sistema e receber lembretes"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "Envia um lembrete antes da aula, mesmo com o app fechado"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "Contagem regressiva"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "Aulas de hoje"
+    },
+    {
+      "name": "score_card_name",
+      "value": "Histórico"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "Horário semanal"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "Os sete dias de uma vez"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "Horário e sala da aula atual ou seguinte"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Prévia das aulas"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Cartão da tela inicial: aulas de hoje e contagem regressiva de provas"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "Aulas de hoje e de amanhã em resumo; toque na data para alternar"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "Deslize entre várias provas e toque para escolher a que acompanhar"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "Mostra as aulas de hoje"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "Mostra média, posição e créditos concluídos"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "Oculta notas e outros dados sensíveis quando alguém olha para a tela"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "Sincronização em segundo plano"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "Verifica periodicamente novas notas e avisos e notifica quando há atualizações"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Tempo restante e sala"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Tempo restante e sala"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Próxima aula · Opaco"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Aulas de hoje e de amanhã em resumo; toque na data para alternar (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Contagem regressiva · Opaco"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Deslize entre várias provas e toque para escolher a que acompanhar (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Aulas de hoje · Opaco"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Mostra as aulas de hoje (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Histórico · Opaco"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Mostra média, posição e créditos concluídos (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Horário semanal · Opaco"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Os sete dias de uma vez (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Próxima aula · Opaco"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Horário e sala da aula atual ou seguinte (fundo opaco, não segue o papel de parede)"
+    }
+  ]
+}

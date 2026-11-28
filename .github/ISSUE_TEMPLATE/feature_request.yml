@@ -1,0 +1,19 @@
+name: 功能建议
+description: 想要的新功能或体验改进
+labels: [enhancement]
+body:
+  - type: textarea
+    id: scene
+    attributes:
+      label: 使用场景
+      description: 你在什么情况下觉得不方便？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的效果
+  - type: textarea
+    id: alt
+    attributes:
+      label: 你考虑过的替代方案

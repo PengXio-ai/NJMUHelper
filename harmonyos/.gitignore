@@ -1,0 +1,38 @@
+# ---- HarmonyOS / DevEco Studio ----
+/build
+/entry/build
+/entry/.preview
+/.hvigor
+/.idea
+/.cxx
+/oh_modules
+/entry/oh_modules
+/oh-package-lock.json5.bak
+local.properties
+
+# ---- 签名与密钥（绝对不要提交）----
+*.p12
+*.cer
+*.p7b
+*.csr
+*.keystore
+*.jks
+signing/
+build-profile.json5.local
+
+# ---- 构建产物 ----
+*.hap
+*.hsp
+*.app
+*.har
+*.zip
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+
+# ---- 项目内部 ----
+.workbuddy/
+*.genie

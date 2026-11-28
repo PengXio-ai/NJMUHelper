@@ -1,0 +1,164 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "NJMU academic services client"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Main entry of NJMU Helper"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMU Helper"
+    },
+    {
+      "name": "reason_internet",
+      "value": "Used to connect to the university academic system for timetables and grades"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "Used to write exam schedules into the system calendar for reminders"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Class preview"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Home widget: today's classes and exam countdown"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "Class preview"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "Today's and tomorrow's classes, tap the date to switch"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "Exam countdown"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "Page through upcoming exams, tap to pick one"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "Today's classes"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "Shows the classes you have today"
+    },
+    {
+      "name": "score_card_name",
+      "value": "Grades"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "Shows GPA, ranking and earned credits"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "Used to hide sensitive information such as grades when someone else is looking at the screen"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "Used to send class reminders before they start, even when the app is closed"
+    },
+    {
+      "name": "reason_privacy_window",
+      "value": "Used to hide grades and other sensitive content in the recent tasks preview when the app goes to background"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "Background sync"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "Periodically checks for new grades and notices in the background and notifies you"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "This week"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "All seven days at a glance"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "Next class"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "Time and room of the current or next class"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Next Class"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Time left and classroom"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Next Class"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Time left and classroom"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Class preview · Opaque"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Today's and tomorrow's classes, tap the date to switch (solid background, does not follow wallpaper)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Exam countdown · Opaque"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Page through upcoming exams, tap to pick one (solid background, does not follow wallpaper)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Today's classes · Opaque"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Shows the classes you have today (solid background, does not follow wallpaper)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Grades · Opaque"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Shows GPA, ranking and earned credits (solid background, does not follow wallpaper)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "This week · Opaque"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "All seven days at a glance (solid background, does not follow wallpaper)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Next class · Opaque"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Time and room of the current or next class (solid background, does not follow wallpaper)"
+    }
+  ]
+}

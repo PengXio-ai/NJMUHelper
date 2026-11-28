@@ -1,0 +1,88 @@
+{
+  "insightIntents": [
+    {
+      "intentName": "JumpFunctionPage",
+      "domain": "ToolsDomain",
+      "intentVersion": "1.0.1",
+      "srcEntry": "./ets/insightintents/JumpPageExecutor.ets",
+      "displayName": "打开南依助手功能页",
+      "displayDescription": "直达今日课表、成绩、考试、空闲教室、图书馆等页面",
+      "keywords": ["课表", "成绩", "考试", "空教室", "校历", "图书馆", "一卡通", "校园新闻"],
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": ["foreground"]
+      },
+      "inputParams": [
+        {
+          "properties": {
+            "pageId": {
+              "type": "string",
+              "enum": [
+                {
+                  "value": "1",
+                  "displayName": "今日课表",
+                  "keywords": ["今天课表", "今天几节课", "今日课程"],
+                  "displayDescription": "查看今天有哪些课、现在上到第几节"
+                },
+                {
+                  "value": "2",
+                  "displayName": "整周课表",
+                  "keywords": ["课表", "课程表", "本周课表"],
+                  "displayDescription": "查看整周课程安排与周次切换"
+                },
+                {
+                  "value": "3",
+                  "displayName": "成绩查询",
+                  "keywords": ["成绩", "分数", "查分"],
+                  "displayDescription": "查看各学期成绩与单科分数"
+                },
+                {
+                  "value": "4",
+                  "displayName": "学业情况",
+                  "keywords": ["绩点", "GPA", "学分", "学业"],
+                  "displayDescription": "查看平均学分绩点、修读进度与学期走势"
+                },
+                {
+                  "value": "5",
+                  "displayName": "考试安排",
+                  "keywords": ["考试", "考场", "考表"],
+                  "displayDescription": "查看考试时间、地点与倒计时"
+                },
+                {
+                  "value": "6",
+                  "displayName": "空闲教室",
+                  "keywords": ["空教室", "自习", "空闲教室"],
+                  "displayDescription": "按教学楼与节次查当天没课的教室"
+                },
+                {
+                  "value": "7",
+                  "displayName": "校历",
+                  "keywords": ["校历", "第几周", "放假"],
+                  "displayDescription": "查看学期周次、节假日与调休安排"
+                },
+                {
+                  "value": "8",
+                  "displayName": "图书馆",
+                  "keywords": ["图书馆", "借书", "还书", "在借"],
+                  "displayDescription": "查看在借图书、到期时间与借阅额度"
+                },
+                {
+                  "value": "9",
+                  "displayName": "一卡通",
+                  "keywords": ["一卡通", "余额", "饭卡", "消费"],
+                  "displayDescription": "查看校园卡余额与近期消费流水"
+                },
+                {
+                  "value": "10",
+                  "displayName": "校园新闻",
+                  "keywords": ["新闻", "通知", "公告", "资讯"],
+                  "displayDescription": "查看学校官网要闻、综合与科研动态"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

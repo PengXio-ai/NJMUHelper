@@ -1,0 +1,160 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Client des services académiques du NJMU"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Écran principal de NJMU Helper"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMU Helper"
+    },
+    {
+      "name": "reason_internet",
+      "value": "Utilisé pour se connecter au système académique de l'université (emploi du temps, notes)"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "Utilisé pour ajouter les examens au calendrier système et recevoir des rappels"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "Envoie un rappel avant les cours, même si l'application est fermée"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "Aperçu des cours"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "Compte à rebours"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "Cours du jour"
+    },
+    {
+      "name": "score_card_name",
+      "value": "Résultats"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "Emploi du temps"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "Les sept jours en un coup d'œil"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "Prochain cours"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "Horaire et salle du cours actuel ou suivant"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Aperçu des cours"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Carte d'écran d'accueil : cours du jour et compte à rebours des examens"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "Les cours d'aujourd'hui et de demain en un coup d'œil, touchez la date pour changer"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "Faites défiler plusieurs examens et touchez pour choisir celui à suivre"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "Affiche les cours du jour"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "Affiche la moyenne, le rang et les crédits validés"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "Masque les notes et autres données sensibles lorsqu'une personne regarde l'écran"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "Synchronisation en arrière-plan"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "Vérifie régulièrement les nouvelles notes et annonces, puis notifie les mises à jour"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Cours suivant"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Temps restant et salle"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Cours suivant"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Temps restant et salle"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Aperçu des cours · Opaque"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Les cours d'aujourd'hui et de demain en un coup d'œil, touchez la date pour changer (fond opaque, ne suit pas le fond d’écran)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Compte à rebours · Opaque"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Faites défiler plusieurs examens et touchez pour choisir celui à suivre (fond opaque, ne suit pas le fond d’écran)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Cours du jour · Opaque"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Affiche les cours du jour (fond opaque, ne suit pas le fond d’écran)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Résultats · Opaque"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Affiche la moyenne, le rang et les crédits validés (fond opaque, ne suit pas le fond d’écran)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Emploi du temps · Opaque"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Les sept jours en un coup d'œil (fond opaque, ne suit pas le fond d’écran)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Prochain cours · Opaque"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Horaire et salle du cours actuel ou suivant (fond opaque, ne suit pas le fond d’écran)"
+    }
+  ]
+}

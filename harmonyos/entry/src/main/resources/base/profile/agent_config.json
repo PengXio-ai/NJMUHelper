@@ -1,0 +1,313 @@
+{
+  "agentCards": [
+    {
+      "agentId": "njmu-helper-agent",
+      "name": "南依助手",
+      "description": "只查你自己的数据：课表、某门课在哪上、下节课、第几周与放假、成绩与绩点、通过率、四六级与计算机等级、培养方案还差几门、考试安排、一卡通余额、学籍信息；也能答南医大校区校训、图书馆与教务系统怎么走，以及应用里某个功能在哪一页、为什么收不到课前提醒。数据全部来自手机上南依助手最近一次同步的本地缓存，不联网、不上传、不代刷课。",
+      "version": "2.10.58",
+      "category": "education",
+      "type": 0,
+      "iconUrl": "https://appgallery.huawei.com/app/detail?id=space.liusha.njmuhelper&channelId=SHARE&source=appshare",
+      "defaultInputModes": [
+        "text/plain"
+      ],
+      "defaultOutputModes": [
+        "text/plain"
+      ],
+      "capabilities": {
+        "streaming": false,
+        "pushNotifications": false,
+        "stateTransitionHistory": false
+      },
+      "extension": "{\"introduction\": \"我是南依助手。课表、某门课在哪上、下节课、第几周、放假、成绩、绩点、通过率、四六级、培养方案、考试、空教室、校园卡余额，都能问我；南医大的校区校训、图书馆和教务系统怎么走，某个功能在哪一页、为什么收不到提醒，也能问。数据都在你手机里，不上传。\", \"protocolVersion\": \"1.0\"}",
+      "appInfo": {
+        "deviceTypes": [
+          "phone",
+          "tablet"
+        ],
+        "bundleName": "space.liusha.njmuhelper",
+        "moduleName": "entry",
+        "abilityName": "NjmuAgentExtAbility",
+        "minAppVersion": "2.10.58"
+      },
+      "skills": [
+        {
+          "id": "query-timetable",
+          "name": "查课表",
+          "description": "查询某一天或某一周的课程安排，含课程名、上课时段、教室和教师。支持今天、明天、后天、本周、下周、下周三、第十一周等说法，也认「今天不就两节吗」这类反问确认",
+          "tags": [
+            "education",
+            "timetable",
+            "course",
+            "schedule"
+          ],
+          "examples": [
+            "我今天有什么课",
+            "明天有课吗",
+            "下周一课表",
+            "这周课表",
+            "第十一周有课吗",
+            "今天不就两节吗"
+          ]
+        },
+        {
+          "id": "query-course-schedule",
+          "name": "查某门课在哪上",
+          "description": "问某一门课什么时候上、在哪上、谁教、几点上。支持高数、大物、线代、生理学等简称，会给出下一次上课的具体日期、节次、教室和教师",
+          "tags": [
+            "education",
+            "timetable",
+            "course-detail",
+            "classroom"
+          ],
+          "examples": [
+            "高数什么时候上",
+            "高数在哪上",
+            "生理学谁教",
+            "这门课几点上",
+            "大物在哪个教室"
+          ]
+        },
+        {
+          "id": "query-next-class",
+          "name": "查下节课",
+          "description": "查询正在上或接下来要上的那节课：课名、教室、几点的课、还有多少分钟上课或下课。没有课会明说接下来七天没排课",
+          "tags": [
+            "education",
+            "timetable",
+            "next-class"
+          ],
+          "examples": [
+            "我下节课在哪上",
+            "下节课是什么",
+            "现在上什么课",
+            "还有多久上课",
+            "现在在哪上课"
+          ]
+        },
+        {
+          "id": "query-clock",
+          "name": "查日期与时间",
+          "description": "查询今天几号、星期几、现在几点，以及明天是几号。同时报出当天属于第几教学周，周末与法定假日会额外标注。不依赖任何缓存数据",
+          "tags": [
+            "education",
+            "date",
+            "time",
+            "week"
+          ],
+          "examples": [
+            "今天几号",
+            "今天星期几",
+            "现在几点了",
+            "明天几号",
+            "几天几号"
+          ]
+        },
+        {
+          "id": "query-calendar",
+          "name": "查校历周次与假期",
+          "description": "查询现在是第几周、学期共几周、什么时候开学或结束，以及中秋、国庆、元旦、春节的放假起止和天数。内置假期表之外的日期会明确说明以学校通知为准",
+          "tags": [
+            "education",
+            "calendar",
+            "holiday",
+            "week"
+          ],
+          "examples": [
+            "现在第几周",
+            "这学期一共几周",
+            "国庆放几天",
+            "什么时候放假",
+            "中秋是哪几天",
+            "什么时候开学"
+          ]
+        },
+        {
+          "id": "query-score",
+          "name": "查课程成绩",
+          "description": "查询某一门课的成绩、绩点、学分与考试性质，或列出已有成绩的课程清单。支持高数、大物、线代等常用简称；也能报出已出分几门、还有哪几门没出",
+          "tags": [
+            "education",
+            "score",
+            "grade"
+          ],
+          "examples": [
+            "我成绩怎么样",
+            "高等数学多少分",
+            "高数多少分",
+            "成绩出来了没",
+            "有没有挂科的"
+          ]
+        },
+        {
+          "id": "query-academic",
+          "name": "查学业总览与排名",
+          "description": "查询平均学分绩点、已获学分、已通过门数与计划门数、通过率、加权平均分。专业排名教务系统不提供，问排名会直接说明查不到并给出自助打印入口，不再糊一整篇无关数据",
+          "tags": [
+            "education",
+            "gpa",
+            "credit",
+            "rank"
+          ],
+          "examples": [
+            "我绩点多少",
+            "我学分修了多少",
+            "通过率多少",
+            "我排名第几"
+          ]
+        },
+        {
+          "id": "query-level-exam",
+          "name": "查四六级与计算机等级",
+          "description": "查询四级、六级的最高分与是否通过，以及计算机等级考试的科目与是否合格。认「国二」「计算机二级」这类学生常用简称",
+          "tags": [
+            "education",
+            "cet",
+            "level-exam"
+          ],
+          "examples": [
+            "我四级过了吗",
+            "六级多少分",
+            "四六级成绩",
+            "计算机二级过了没"
+          ]
+        },
+        {
+          "id": "query-plan",
+          "name": "查培养方案进度",
+          "description": "查询培养方案要求修多少门、已通过多少门、在读多少门、还差多少门，以及各类学分的完成情况",
+          "tags": [
+            "education",
+            "plan",
+            "credit"
+          ],
+          "examples": [
+            "培养方案还差多少学分",
+            "毕业学分修够了吗",
+            "还有几门没修",
+            "还差几门"
+          ]
+        },
+        {
+          "id": "query-exam",
+          "name": "查考试安排",
+          "description": "查询待考科目的考试日期、时段、考场与座位号，以及距考试还有几天。已经考完的场次不会算成待考",
+          "tags": [
+            "education",
+            "exam"
+          ],
+          "examples": [
+            "我什么时候考试",
+            "期末考在哪考",
+            "还有几场考试",
+            "下周有考试吗"
+          ]
+        },
+        {
+          "id": "query-empty-room",
+          "name": "查空闲教室",
+          "description": "给出应用内上一次空闲教室查询的结果，含楼栋、楼层与座位数，并标明当时用的查询条件和查询时间。这是历史查询结果，不是实时空位，回答里会明确提示",
+          "tags": [
+            "education",
+            "classroom",
+            "study"
+          ],
+          "examples": [
+            "现在哪有空教室",
+            "有空教室自习吗",
+            "江宁校区有哪些空教室"
+          ]
+        },
+        {
+          "id": "query-ecard",
+          "name": "查一卡通余额",
+          "description": "查询校园卡余额与最近几笔消费记录（只列支出，不混入存款与补助），并标明数据同步时间。充值圈存这类操作应用不做，会直接说明去哪办",
+          "tags": [
+            "education",
+            "card",
+            "balance"
+          ],
+          "examples": [
+            "我卡里还有多少钱",
+            "一卡通余额",
+            "饭卡还剩多少",
+            "最近消费记录"
+          ]
+        },
+        {
+          "id": "query-profile",
+          "name": "查个人学籍信息",
+          "description": "查询姓名、学号、班级、专业、学院与辅导员，用于确认本人的学籍归属",
+          "tags": [
+            "education",
+            "profile",
+            "student"
+          ],
+          "examples": [
+            "我是哪个班的",
+            "我的辅导员是谁",
+            "我的学号是多少",
+            "我是什么专业的"
+          ]
+        },
+        {
+          "id": "query-school",
+          "name": "查南医大信息",
+          "description": "回答南京医科大学的校区分布、校训校风、建校与双一流学科、附属医院是哪家，以及图书馆怎么借书还书、教务系统与统一身份认证的网址、自助打印在哪",
+          "tags": [
+            "education",
+            "school",
+            "campus",
+            "library"
+          ],
+          "examples": [
+            "学校有几个校区",
+            "校训是什么",
+            "附属医院是哪家",
+            "图书馆怎么借书",
+            "教务系统网址是多少",
+            "学校是211吗"
+          ]
+        },
+        {
+          "id": "query-appinfo",
+          "name": "查应用本身",
+          "description": "回答南依助手是什么、数据传到哪去、要不要收费、有没有广告、怎么登录、怎么备份换手机、桌面卡片怎么加、支持哪些主题与语言、备案号是多少",
+          "tags": [
+            "education",
+            "app",
+            "privacy",
+            "backup"
+          ],
+          "examples": [
+            "南依助手是什么",
+            "数据传哪去",
+            "要收费吗",
+            "有广告吗",
+            "怎么备份",
+            "桌面卡片怎么加"
+          ]
+        },
+        {
+          "id": "query-howto",
+          "name": "查功能位置与设置排查",
+          "description": "回答应用内某个功能在哪一页、怎么打开，以及为什么周次不对、周末的课没显示、同一门课出现两遍、收不到课前提醒这类设置问题，并给出具体改哪个开关",
+          "tags": [
+            "education",
+            "help",
+            "navigation",
+            "settings"
+          ],
+          "examples": [
+            "成绩在哪看",
+            "功能在哪设置",
+            "为什么我收不到课前提醒",
+            "周次为什么不对",
+            "同一门课怎么显示了两遍",
+            "最近更新了什么"
+          ]
+        }
+      ]
+    }
+  ]
+}

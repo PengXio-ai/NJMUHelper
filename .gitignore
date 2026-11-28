@@ -1,0 +1,39 @@
+# ── 构建产物 ─────────────────────────────────────────────
+build/
+.build/
+outputs/
+*.hap
+*.app
+*.hsp
+*.har
+
+# ── 依赖与缓存 ───────────────────────────────────────────
+oh_modules/
+node_modules/
+.hvigor/
+.preview/
+.cxx/
+__pycache__/
+*.pyc
+
+# ── 签名材料：绝对不要提交 ───────────────────────────────
+*.p12
+*.p7b
+*.cer
+*.jks
+*.keystore
+*.pem
+*.csr
+/key/
+signature/
+
+# ── 本地环境 ─────────────────────────────────────────────
+local.properties
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+*.zip
+.env
+.env.*

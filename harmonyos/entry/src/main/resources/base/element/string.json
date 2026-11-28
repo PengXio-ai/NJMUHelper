@@ -1,0 +1,164 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "南医大教务微服务客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "教务助手主入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "南依助手"
+    },
+    {
+      "name": "reason_internet",
+      "value": "用于连接学校教务系统获取课表、成绩等数据"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "用于将考试安排写入系统日历，便于提醒"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "课程预告"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "桌面卡片：今日课程预告与考试倒计时"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "课程预告"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "今日/明日课程速览，点日期切换"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "考试倒计时"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "待考多场可翻页查看，点开挑选要盯的考试"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "今日课程"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "显示今天要上的课程"
+    },
+    {
+      "name": "score_card_name",
+      "value": "学业成绩"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "显示 GPA、排名与已修学分"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "用于在检测到他人观看屏幕时隐藏成绩等敏感信息"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "用于在上课前推送课程提醒，即使应用未打开也能准时提醒"
+    },
+    {
+      "name": "reason_privacy_window",
+      "value": "用于在应用退到后台时遮蔽成绩等敏感内容的缩略图预览"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "课表与成绩后台同步"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "定期在后台检查新成绩与教务公告，并在有更新时通知"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "本周课表"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "一周七天课程总览"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "下一节课"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "当前或下一节课的时间与教室"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "下一节课"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "剩余时间与上课地点"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "下一节课"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "剩余时间与上课地点"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "课程预告·不透明"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "今日/明日课程速览，点日期切换（固定不透明底色，不随壁纸变化）"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "考试倒计时·不透明"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "待考多场可翻页查看，点开挑选要盯的考试（固定不透明底色，不随壁纸变化）"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "今日课程·不透明"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "显示今天要上的课程（固定不透明底色，不随壁纸变化）"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "学业成绩·不透明"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "显示 GPA、排名与已修学分（固定不透明底色，不随壁纸变化）"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "本周课表·不透明"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "一周七天课程总览（固定不透明底色，不随壁纸变化）"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "下一节课·不透明"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "当前或下一节课的时间与教室（固定不透明底色，不随壁纸变化）"
+    }
+  ]
+}

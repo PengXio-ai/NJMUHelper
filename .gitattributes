@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.mp3 binary
+*.mp4 binary
+*.ttf binary
+*.hap binary
+*.app binary
+
+*.ets text
+*.ts text
+*.json5 text
+*.sh text eol=lf

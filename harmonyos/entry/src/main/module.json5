@@ -1,0 +1,203 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1",
+      "tv"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "enable"
+      },
+      {
+        // 网络安全策略：不挂这一条，resources/base/profile/network_config.json 就是个死文件
+        // （hvigor 不会自动发现它）。一卡通 yktcx.njmu.edu.cn 是**明文 HTTP**，
+        // 而该配置的 base-config 是 cleartextTrafficPermitted=false，必须靠 domain-config 放行。
+        // 两处（这里 + network_config.json）必须一起改，只改一处会直接把一卡通拦死。
+        "name": "ohos.network.security.config",
+        "resource": "$profile:network_config"
+      }
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET",
+        "reason": "$string:reason_internet",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO",
+        "reason": "$string:reason_internet",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.READ_CALENDAR",
+        "reason": "$string:reason_calendar",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.WRITE_CALENDAR",
+        "reason": "$string:reason_calendar",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      // ── 防窥保护（2026-11-26 启用）────────────────────────────────────
+      // `ohos.permission.DLP_GET_HIDE_STATUS`：grantMode=system_grant、
+      // availableLevel=**system_basic** ⇒ 属 ACL 受限权限，必须 profile 带 acls 才装得上。
+      //
+      // 前置条件已全部满足（已核对，勿再回退成注释）：
+      //   1. AGC →「ACL 权限」申请 `ohos.permission.DLP_GET_HIDE_STATUS` → **已过审**（2026-11-23）
+      //   2. 重新生成的 Release Profile 已带
+      //      `acls.allowed-acls = ["ohos.permission.DLP_GET_HIDE_STATUS"]`
+      //      （实测解析 `key/njmuhelper-releaseRelease.p7b` 确认，有效期至 2027-05-23）
+      //   3. 本段已取消注释
+      //   ⚠ 若之后换了 profile 却没有重新申请 ACL，本段会让**安装直接失败**（错误 9568322 一类）。
+      //     换 profile 前先确认新 profile 的 acls 里有这条。
+      //
+      // 运行期仍可能降级（代码侧已全覆盖，见 AntiPeepManager）：
+      //   · 设备无人脸 / 未在「设置 > 隐私与安全 > 防窥保护」为本应用开开关 → 停在 PeepCap.OFF
+      //   · 系统能力缺失 → canIUse('SystemCapability.Security.DlpAntiPeep') 短路成 UNSUPPORTED
+      //   · 未授权（201）→ NO_PERMISSION，且 refresh() 允许被推翻，授权到位后自动恢复
+      {
+        "name": "ohos.permission.DLP_GET_HIDE_STATUS",
+        "reason": "$string:reason_dlp_antipeep",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.PUBLISH_AGENT_REMINDER",
+        "reason": "$string:reason_agent_reminder",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "always"
+        }
+      },
+      // ── 窗口隐私 / 快照保护（2026-11-28 启用）─────────────────────────
+      // `ohos.permission.PRIVACY_WINDOW`：grantMode=system_grant、availableLevel=**normal**
+      //   ⇒ 只需在本文件声明即自动授予，**不需要 ACL、不弹用户授权框**。
+      //   缺它时 AntiPeepManager 的快照保护恒失败，真机日志实证：
+      //   `[隐私] 快照保护 — 设置失败 code=201 · Need ohos.permission.PRIVACY_WINDOW permission`
+      //   ⇒ 防窥态无法在最近任务缩略图里遮蔽内容。
+      {
+        "name": "ohos.permission.PRIVACY_WINDOW",
+        "reason": "$string:reason_privacy_window",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:startIcon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:transparent_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "minWindowWidth": 420,
+        "minWindowHeight": 620,
+        // 多端流转（应用接续）：允许把当前使用状态接到手机/平板/2in1 另一台设备继续
+        "continuable": true,
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "ohos.want.action.home"
+            ]
+          }
+        ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "EntryFormAbility",
+        "srcEntry": "./ets/entryformability/EntryFormAbility.ets",
+        "label": "$string:EntryFormAbility_label",
+        "description": "$string:EntryFormAbility_desc",
+        "type": "form",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      },
+      {
+        "name": "BackgroundWorkAbility",
+        "srcEntry": "./ets/workscheduler/BackgroundWorkAbility.ets",
+        "label": "$string:BackgroundWorkAbility_label",
+        "description": "$string:BackgroundWorkAbility_desc",
+        "type": "workScheduler",
+        "exported": false
+      },
+      {
+        "name": "EntryBackupAbility",
+        "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
+          }
+        ],
+      },
+      // ── 端侧 A2A 智能体（小艺调用，见 ets/agent/）──────────────────
+      // 与上面的 insight_intent.json 是两条独立通道，互不影响：
+      //   意图 = 小艺只能"帮用户打开页面"；A2A = 小艺把问题交给本应用、由应用读缓存作答。
+      //
+      // type 必须是 "agent"：写成 service 不会报错，只会静默地永远不被拉起。
+      // exported 必须 true：小艺是跨进程连接的，不导出连不上。
+      // ⚠ metadata 的 name 必须是 "ohos.extension.agent"（实测）：
+      //   用网上博客普遍写的 "ohos.agent.agent_config" 会被 hvigor 直接拦下，
+      //   报 00303289 Configuration Error。这条已经过编译器裁定，不要再改回去。
+      {
+        "name": "NjmuAgentExtAbility",
+        "srcEntry": "./ets/agent/NjmuAgentExtAbility.ets",
+        "type": "agent",
+        "exported": true,
+        "metadata": [
+          {
+            "name": "ohos.extension.agent",
+            "resource": "$profile:agent_config"
+          }
+        ]
+      }
+    ]
+  }
+}
