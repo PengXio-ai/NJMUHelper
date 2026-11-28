@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Клиент учебных сервисов NJMU"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Главный экран NJMU Helper"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMU Helper"
+    },
+    {
+      "name": "reason_internet",
+      "value": "Нужен для подключения к учебной системе университета (расписание, оценки)"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "Нужен для добавления экзаменов в календарь и напоминаний"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "Отправляет напоминание перед занятием, даже если приложение закрыто"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "Следующее занятие"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "До экзамена"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "Занятия сегодня"
+    },
+    {
+      "name": "score_card_name",
+      "value": "Успеваемость"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "Расписание недели"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "Все семь дней сразу"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "Следующая пара"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "Время и аудитория текущей или следующей пары"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Обзор занятий"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Виджет: занятия сегодня и обратный отсчёт до экзаменов"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "Занятия на сегодня и завтра; нажмите на дату для переключения"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "Пролистайте несколько экзаменов и нажмите, чтобы выбрать нужный"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "Показывает занятия на сегодня"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "Показывает средний балл, место и полученные кредиты"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "Скрывает оценки и другие конфиденциальные данные, когда кто-то смотрит на экран"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "Фоновая синхронизация расписания и оценок"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "Регулярно проверяет новые оценки и объявления и уведомляет об изменениях"
+    }
+  ]
+}

@@ -266,8 +266,8 @@ export struct AboutPage {
         .width('100%')
         .margin({ bottom: 10 })
       // 本项目入口：仓库 / 问题反馈 / 官网（地址以本应用实际仓库为准，勿再指向其它项目的同名仓库）
-      this.linkRow(T('GitHub 开源仓库'), 'https://github.com/PengXio-ai/NJMU-Helper')
-      this.linkRow(T('问题反馈') + ' · Issues', 'https://github.com/PengXio-ai/NJMU-Helper/issues')
+      this.linkRow(T('GitHub 开源仓库'), 'https://github.com/PengXio-ai/NJMUHelper')
+      this.linkRow(T('问题反馈') + ' · Issues', 'https://github.com/PengXio-ai/NJMUHelper/issues')
       // 「官方网站」原本指向上游项目 XJAU-Helper 的域名，已撤掉：
       // 站点还没上线，指向别人的站点会让审核怀疑主体一致性。
       // 自己的站点上线后把 SITE_BASE 填上，这里自动出现这一行。

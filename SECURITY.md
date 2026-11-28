@@ -4,7 +4,7 @@
 
 如果你发现了安全问题（例如凭据泄露、越权访问、数据外传），**请不要开公开 Issue**。
 
-- 通过 GitHub 的 [Private vulnerability reporting](https://github.com/PengXio-ai/NJMU-Helper/security/advisories/new) 提交，或
+- 通过 GitHub 的 [Private vulnerability reporting](https://github.com/PengXio-ai/NJMUHelper/security/advisories/new) 提交，或
 - 邮件联系维护者（见仓库主页）。
 
 我们会在 7 个工作日内回复。请在修复发布前不要公开细节。

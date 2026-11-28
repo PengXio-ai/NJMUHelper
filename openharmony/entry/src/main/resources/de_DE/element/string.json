@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Client für die Dienste der NJMU"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Hauptansicht von NJMU Helper"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMU Helper"
+    },
+    {
+      "name": "reason_internet",
+      "value": "Wird für die Verbindung zum Prüfungssystem der Universität benötigt (Stundenplan, Noten)"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "Wird verwendet, um Prüfungstermine in den Systemkalender einzutragen"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "Sendet eine Erinnerung vor dem Unterricht, auch wenn die App geschlossen ist"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "Kursvorschau"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "Prüfungs-Countdown"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "Heutige Kurse"
+    },
+    {
+      "name": "score_card_name",
+      "value": "Studienleistungen"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "Wochenplan"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "Alle sieben Tage im Überblick"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "Nächste Stunde"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "Zeit und Raum der aktuellen oder nächsten Stunde"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Kursvorschau"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Startbildschirm-Karte: heutige Kurse und Prüfungs-Countdown"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "Kurse für heute und morgen auf einen Blick, Datum antippen zum Wechseln"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "Mehrere Prüfungen durchblättern, antippen zum Auswählen"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "Zeigt die Kurse von heute"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "Zeigt GPA, Rang und erreichte Credits"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "Blendet Noten und andere sensible Daten aus, wenn jemand auf den Bildschirm schaut"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "Hintergrund-Synchronisierung"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "Prüft regelmäßig neue Noten und Mitteilungen und benachrichtigt bei Änderungen"
+    }
+  ]
+}

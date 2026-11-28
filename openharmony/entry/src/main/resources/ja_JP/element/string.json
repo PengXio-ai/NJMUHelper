@@ -1,0 +1,96 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "NJMU教務サービスのクライアント"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "NJMUヘルパーのメイン画面"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NJMUヘルパー"
+    },
+    {
+      "name": "reason_internet",
+      "value": "大学の教務システムに接続し、時間割や成績を取得するために使用します"
+    },
+    {
+      "name": "reason_calendar",
+      "value": "試験日程をシステムカレンダーに登録して通知するために使用します"
+    },
+    {
+      "name": "reason_agent_reminder",
+      "value": "授業前にリマインダーを送信します（アプリを開いていなくても通知されます）"
+    },
+    {
+      "name": "class_preview_card_name",
+      "value": "授業予告"
+    },
+    {
+      "name": "exam_countdown_card_name",
+      "value": "試験カウントダウン"
+    },
+    {
+      "name": "today_schedule_card_name",
+      "value": "今日の授業"
+    },
+    {
+      "name": "score_card_name",
+      "value": "学業成績"
+    },
+    {
+      "name": "weekly_grid_card_name",
+      "value": "今週の時間割"
+    },
+    {
+      "name": "weekly_grid_card_desc",
+      "value": "7日間の授業を一覧"
+    },
+    {
+      "name": "next_class_card_name",
+      "value": "次の授業"
+    },
+    {
+      "name": "next_class_card_desc",
+      "value": "現在または次の授業の時間と教室"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "講義プレビュー"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "ホームカード：今日の講義と試験カウントダウン"
+    },
+    {
+      "name": "class_preview_card_desc",
+      "value": "今日・明日の講義を一覧表示。日付をタップで切り替え"
+    },
+    {
+      "name": "exam_countdown_card_desc",
+      "value": "複数の試験をめくって確認。タップで追跡する試験を選択"
+    },
+    {
+      "name": "today_schedule_card_desc",
+      "value": "今日の講義を表示します"
+    },
+    {
+      "name": "score_card_desc",
+      "value": "GPA・順位・修得単位数を表示します"
+    },
+    {
+      "name": "reason_dlp_antipeep",
+      "value": "他の人が画面をのぞいたときに成績などの機密情報を隠すために使用します"
+    },
+    {
+      "name": "BackgroundWorkAbility_label",
+      "value": "時間割と成績のバックグラウンド同期"
+    },
+    {
+      "name": "BackgroundWorkAbility_desc",
+      "value": "新しい成績やお知らせを定期的に確認し、更新があれば通知します"
+    }
+  ]
+}

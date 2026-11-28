@@ -1,0 +1,163 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    // ⚠ 开源鸿蒙没有 "phone" 这个 deviceType（SDK 的 ets/api/device-define 里只有
+    //   default/tablet/2in1/tv/wearable/liteWearable），手机与 x86 桌面统一走 default。
+    //   写成 phone 会让 SyscapTransform 报 00303060（多设备 syscap 交集为空）。
+    "deviceTypes": [
+      "default",
+      "tablet",
+      "2in1",
+      "tv"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "enable"
+      },
+      {
+        // 网络安全策略：不挂这一条，resources/base/profile/network_config.json 就是个死文件
+        // （hvigor 不会自动发现它）。一卡通 yktcx.njmu.edu.cn 是**明文 HTTP**，
+        // 而该配置的 base-config 是 cleartextTrafficPermitted=false，必须靠 domain-config 放行。
+        // 两处（这里 + network_config.json）必须一起改，只改一处会直接把一卡通拦死。
+        "name": "ohos.network.security.config",
+        "resource": "$profile:network_config"
+      }
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET",
+        "reason": "$string:reason_internet",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO",
+        "reason": "$string:reason_internet",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.READ_CALENDAR",
+        "reason": "$string:reason_calendar",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.WRITE_CALENDAR",
+        "reason": "$string:reason_calendar",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      // ── 防窥保护：**OH 版不声明**（与华为版有意不同）──────────────────
+      // 华为版（app/harmonyos）已于 2026-11-26 启用该权限，而 OH 版必须保持注释，原因有两层：
+      //   1. **能力不存在**：`dlpAntiPeep`（SystemCapability.Security.DlpAntiPeep）是华为
+      //      DeviceSecurityKit 专有能力，开源鸿蒙 SDK 没有；本树 `AntiPeepManager.ets`
+      //      是有意为之的桩实现（对外接口与华为版逐字一致，内部不做检测）。
+      //   2. **装不上**：`ohos.permission.DLP_GET_HIDE_STATUS` 的 availableLevel=system_basic，
+      //      属 ACL 受限权限；本树不用 signingConfigs、走 tools/oh-sign.sh 的调试签名
+      //      （apl=normal、acls 为空）⇒ 一旦声明，构建能过但**安装会被拒**。
+      // 结论：OH 树保持注释，别为了"两树一致"把它抄过来。
+      // {
+      //   "name": "ohos.permission.DLP_GET_HIDE_STATUS",
+      //   "reason": "$string:reason_dlp_antipeep",
+      //   "usedScene": {
+      //     "abilities": ["EntryAbility"],
+      //     "when": "inuse"
+      //   }
+      // },
+      {
+        "name": "ohos.permission.PUBLISH_AGENT_REMINDER",
+        "reason": "$string:reason_agent_reminder",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "always"
+        }
+      },
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:startIcon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:transparent_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "minWindowWidth": 420,
+        "minWindowHeight": 620,
+        // 多端流转（应用接续）：允许把当前使用状态接到手机/平板/2in1 另一台设备继续
+        "continuable": true,
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "ohos.want.action.home"
+            ]
+          }
+        ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "EntryFormAbility",
+        "srcEntry": "./ets/entryformability/EntryFormAbility.ets",
+        "label": "$string:EntryFormAbility_label",
+        "description": "$string:EntryFormAbility_desc",
+        "type": "form",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      },
+      {
+        "name": "BackgroundWorkAbility",
+        "srcEntry": "./ets/workscheduler/BackgroundWorkAbility.ets",
+        "label": "$string:BackgroundWorkAbility_label",
+        "description": "$string:BackgroundWorkAbility_desc",
+        "type": "workScheduler",
+        "exported": false
+      },
+      {
+        "name": "EntryBackupAbility",
+        "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
+          }
+        ],
+      }
+    ]
+  }
+}

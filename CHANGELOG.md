@@ -1684,7 +1684,7 @@ POST /accounthisTrjn.action?__continue=…  200   ← 第 3 跳
 
 **修复项目链接地址**
 
-- 修复：「关于应用 → 项目链接」的 GitHub / Gitee 条目指向他人仓库（实测 404），改为本项目仓库 `github.com/PengXio-ai/NJMU-Helper`
+- 修复：「关于应用 → 项目链接」的 GitHub / Gitee 条目指向他人仓库（实测 404），改为本项目仓库 `github.com/PengXio-ai/NJMUHelper`
 - 新增：「问题反馈（GitHub Issues）」与「官方网站」两个入口；上游与参考项目链接逐条核验可达
 - 修复：《用户协议》《隐私政策》联系方式原指向上游项目 Issues，改为本项目 Issues
 - 优化：链接右侧地址自动去协议头与末尾斜杠、单行省略

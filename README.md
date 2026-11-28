@@ -68,6 +68,12 @@ hvigorw assembleHap --mode module -p product=default
 
 `tools/build.sh` 是作者本机的封装脚本（含 SDK 路径），按自己的 DevEco 安装位置改过再用。
 
+## 开源鸿蒙版
+
+`openharmony/` 是独立的 OpenHarmony 工程（版本 2.10.34-oh，功能与华为版略有差异）。
+无 HMS 依赖、用纯 OpenHarmony SDK 26 构建。构建前确认 `runtimeOS: "OpenHarmony"`、
+`minAPIVersion: 26`（纯整数，不能写 9 位编码）；签名材料需自行配置，仓库不含私钥。
+
 ## 目录结构
 
 ```
@@ -78,6 +84,7 @@ NJMU-Helper/
 │   │   ├── ets/            # 接口 / 会话 / 页面 / 桌面卡片 / 多语言
 │   │   └── resources/      # 资源：颜色、图标、协议正文
 │   └── build-profile.json5 # 构建配置（signingConfigs 已清空）
+├── openharmony/            # OpenHarmony 工程（2.10.34-oh，无 HMS 依赖）
 ├── assets/promo/           # 应用市场宣传图（手机 / 平板 / 电脑各 5 张）
 ├── docs/                   # 技术方案记录
 ├── tools/                  # 构建脚本

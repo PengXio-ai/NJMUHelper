@@ -1,0 +1,31 @@
+# 混淆规则：仅对 release 构建生效（见 entry/build-profile.json5）。
+
+# 保留通过反射或字符串索引访问的 ArkUI 组件属性
+-keep-property-name
+onClick
+onChange
+onAppear
+
+# 保留数据模型字段（课表 / 成绩 / 考试对象会被持久化与 JSON 序列化）
+-keep-property-name
+name
+teacher
+room
+weekDay
+startSection
+endSection
+startWeek
+endWeek
+oddEven
+
+# 保留与教务系统 HTML 解析相关的字段名
+-keep-property-name
+xq
+xnxqid
+kcmc
+jsmc
+skdd
+
+# 不混淆声明的入口组件
+-keep
+./ets/pages/**

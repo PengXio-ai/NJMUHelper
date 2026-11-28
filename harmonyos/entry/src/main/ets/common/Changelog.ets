@@ -803,7 +803,7 @@ export const CHANGELOG_ALL: ChangelogItem[] = [
     '优化：检查更新的两个入口共用同一常量，避免以后再出现地址与实际应用不一致'
   ] },
   { version: '2.2.1', date: '2026-10-24', items: [
-    '修复：「关于应用 → 项目链接」的 GitHub / Gitee 地址指向了他人仓库（均为 404 死链），改为本项目仓库 github.com/PengXio-ai/NJMU-Helper',
+    '修复：「关于应用 → 项目链接」的 GitHub / Gitee 地址指向了他人仓库（均为 404 死链），改为本项目仓库 github.com/PengXio-ai/NJMUHelper',
     '新增：项目链接补充「问题反馈（GitHub Issues）」与「官方网站」入口，上游与参考项目链接逐条核验可达',
     '修复：《用户协议》《隐私政策》的联系方式原指向上游项目 Issues，改为本项目 Issues，反馈不再投错地方',
     '优化：链接右侧地址自动去掉协议头与末尾斜杠，超长地址单行省略，不再挤成两行',

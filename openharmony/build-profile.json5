@@ -1,0 +1,55 @@
+{
+  // 开源鸿蒙（OpenHarmony）工程 —— 与 app/harmonyos（华为版）完全隔离，两边互不读取。
+  //
+  // runtimeOS = "OpenHarmony" ⇒ hvigor 的 merge-profile 任务自动写出：
+  //   app.compileSdkType   = "OpenHarmony"
+  //   app.compileSdkVersion = SDK toolchains 版本（26.0.0.18）
+  //   app.minAPIVersion     = compatibleSdkVersion.version（纯整数 API 等级）
+  // 不再需要编译后改写 module.json（旧的 oh-repack.py 已废弃）。
+  //
+  // ⚠ 本机 hvigor 原生 schema 把 runtimeOS 的 enum 写死为 ["HarmonyOS"]，SDK 目录只读改不了；
+  //   所以构建走 ~/HarmonyOS/tools/hvigor-oh（hvigor 副本，只把该 enum 放开为两个值）。
+  // ⚠ SDK 用 ~/HarmonyOS/sdk-oh/<platformVersion>/{ets,js,native,previewer,toolchains}
+  //   软链到 OpenHarmony SDK 的版本化布局 —— hvigor 的 OhLocalComponentLoader 只认
+  //   sdkRoot/<platformVersion>/<component>，而 ohos-sdk 是平铺的 sdkRoot/<component>。
+  // ⚠ 不配 signingConfigs：开源鸿蒙签名走 tools/oh-sign.sh（hap-sign-tool，IDE 自动签名同款）。
+  "app": {
+    "products": [
+      {
+        "name": "default",
+        "compileSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "targetSdkVersion": "26.0.0",
+        "runtimeOS": "OpenHarmony",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "app": {
+    "bundleName": "space.liusha.njmuhelper",
+    "vendor": "liusha",
+    "versionCode": 2001034,
+    "versionName": "2.10.34-oh",
+    "buildVersion": "1",
+    "icon": "$media:layered_image",
+    "label": "$string:app_name"
+  }
+}
