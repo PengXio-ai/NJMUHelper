@@ -12,9 +12,9 @@
 
 ## 下载
 
-<a href="https://appgallery.huawei.com/app/detail?id=space.liusha.njmuhelper&channelId=SHARE&source=appshare"><b>在华为应用市场下载「南依助手」</b></a>
+<a href="https://appgallery.huawei.com/app/detail?id=space.liusha.njmuhelper&channelId=SHARE&source=appshare"><b>华为应用市场下载（推荐）</b></a> ｜ <a href="https://github.com/PengXio-ai/NJMUHelper/releases/latest"><b>GitHub Releases 直接下载 HAP</b></a>
 
-需要 HarmonyOS NEXT（API 26 及以上）。应用已在 AppGallery 上架，更新与分发均以应用市场为准。
+需要 HarmonyOS NEXT（API 26 及以上）。华为设备建议走应用市场，自动更新且无签名问题；Releases 里另提供**开源鸿蒙（OpenHarmony）**版安装包，两者证书不同，详见 release 说明。
 
 ## 界面
 
