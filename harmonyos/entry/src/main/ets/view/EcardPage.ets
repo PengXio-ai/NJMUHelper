@@ -139,7 +139,11 @@ export struct EcardPage {
       // 没有登录态就不必去试接口：直接亮登录卡，省一次必然 302 的请求
       this.needLogin = true;
       this.loading = false;
-      this.loadCaptcha();
+      // 离线时不要取验证码：那是一次必然失败的请求，只会在登录卡上多挂一行红字。
+      // 有缓存的话下面的流水照常显示（见 build 里的注释），恢复网络后点「刷新」再取。
+      if (this.netOnline) {
+        this.loadCaptcha();
+      }
       return;
     }
     // force=false：缓存仍在 TTL 内就跳过请求（见 refresh 的注释）
@@ -783,11 +787,13 @@ export struct EcardPage {
         .width('100%')
 
         Row() {
-          // 余额是大字号主数值：开了「敏感数值打码」时打成 ●●●（见 PrivacyShield）
+          // 余额是大字号主数值：开了「敏感数值打码」时打成马赛克色带（见 SensitiveText）
           Text(SensitiveText.masked(EcardApi.yuanText(this.mainFen()), this.privacyRev))
             .fontSize(38)
             .fontWeight(this.weight(true))
             .fontColor(Theme.colorOf(this.themeColor))
+            // 38vp 大字必须给更大的模糊半径：3.2 对 20vp 以下够糊，对 38vp 只能糊掉一半笔画
+            .blur(SensitiveText.blurOf(this.privacyRev) * 1.8)
             // 只写 maxLines 不写 textOverflow 时超长按 Clip 硬切（金额会被切掉半个数字）
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1131,16 +1137,19 @@ export struct EcardPage {
                     this.staleBanner()
                   }
                   this.balanceCard()
-                  if (this.needLogin) {
-                    // 失效态：余额留在上面，登录卡放下面（不整页清空）
-                    this.loginCard()
+                  // ⚠ 缓存存在时**流水照常渲染**，登录卡沉到最下面。
+                  //   旧实现是「needLogin 就不画 segBar/流水」，于是离线或会话过期时
+                  //   用户看到只剩一个余额数字 —— 明明磁盘里有整份流水，却一片空白
+                  //   （用户反馈的"一卡通离线时没有数据"就是这里）。
+                  this.segBar()
+                  if (this.seg === SEG_TODAY) {
+                    this.todayPane()
                   } else {
-                    this.segBar()
-                    if (this.seg === SEG_TODAY) {
-                      this.todayPane()
-                    } else {
-                      this.histPane()
-                    }
+                    this.histPane()
+                  }
+                  if (this.needLogin) {
+                    // 失效态：缓存数据留在上面，登录卡放下面（不整页清空）
+                    this.loginCard()
                   }
                   // 离线时不再叠一条原始异常文案：离线条已经说明了"这是本机缓存"，
                   // 再挂一行「网络不可达（2300006）」只会把页面变成报错面板

@@ -375,8 +375,8 @@ export class ReminderGateway {
         minute: remind.getMinutes(),
         second: 0
       },
-      title: T('{0} 即将上课', o.name),
-      content: `${o.startText} · ${o.location.length > 0 ? o.location : T('地点待定')} · ${CoursePlan.sectionText(o)}`,
+      title: CoursePlan.reminderTitle(o),
+      content: CoursePlan.reminderBody(o),
       expiredContent: `${o.name} 已开始`,
       notificationId: notificationId,
       groupId: ReminderGateway.GROUP,

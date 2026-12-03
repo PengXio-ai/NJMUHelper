@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "Регулярно проверяет новые оценки и объявления и уведомляет об изменениях"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Следующая пара"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Осталось времени и аудитория"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Следующая пара"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Осталось времени и аудитория"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Следующее занятие · Непрозрачный"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Занятия на сегодня и завтра; нажмите на дату для переключения (непрозрачный фон, не следует обоям)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "До экзамена · Непрозрачный"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Пролистайте несколько экзаменов и нажмите, чтобы выбрать нужный (непрозрачный фон, не следует обоям)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Занятия сегодня · Непрозрачный"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Показывает занятия на сегодня (непрозрачный фон, не следует обоям)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Успеваемость · Непрозрачный"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Показывает средний балл, место и полученные кредиты (непрозрачный фон, не следует обоям)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Расписание недели · Непрозрачный"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Все семь дней сразу (непрозрачный фон, не следует обоям)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Следующая пара · Непрозрачный"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Время и аудитория текущей или следующей пары (непрозрачный фон, не следует обоям)"
     }
   ]
 }

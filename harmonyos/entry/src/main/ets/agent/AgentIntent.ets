@@ -27,6 +27,17 @@
 // 用常量而不是裸字符串：`dispatch` 里 switch 一旦写错字，编译期不会报，运行期静默走兜底。
 
 export const INTENT_HELP: string = 'help';
+/**
+ * 致谢。
+ *
+ * 为什么单独一条：语音场景里「谢谢」出现频率极高，而旧实现里它落兜底 ——
+ * 用户刚拿到答案说声谢，得到的回复是「没太听懂你问什么。今天有 3 节课…」，
+ * 观感上这就是"听不懂人话"。一条短回应比一份能力清单聪明得多。
+ *
+ * ⚠ 权重必须低（6）：`谢谢，今天有什么课` 里「谢谢」与 timetable(7) 同时命中，
+ *   必须让数据意图赢 —— 用户说谢谢只是客套，真正要的是课表。
+ */
+export const INTENT_THANKS: string = 'thanks';
 export const INTENT_GREETING: string = 'greeting';
 export const INTENT_CALENDAR: string = 'calendar';
 /**
@@ -54,6 +65,14 @@ export const INTENT_ECARD: string = 'ecard';
 export const INTENT_ACADEMIC: string = 'academic';
 export const INTENT_SCORE: string = 'score';
 export const INTENT_TIMETABLE: string = 'timetable';
+/**
+ * 「哪半天没课 / 哪天有空」—— 与课表是两件事。
+ *
+ * 真机日志（2026-11-28）里用户问「下周哪天有半天没课」，被判成 timetable，
+ * 回了整周 13 节课的清单 —— 他要的是一个**空档结论**，不是把课表再念一遍。
+ * 这类问法的判据是「半天 / 没课 / 空闲」这些**空档词**，不是「课」这个主题词。
+ */
+export const INTENT_FREE_HALF: string = 'freeHalf';
 export const INTENT_SETTINGS: string = 'settings';
 export const INTENT_NAV: string = 'nav';
 export const INTENT_UNKNOWN: string = 'unknown';
@@ -85,20 +104,26 @@ interface IntentRule {
  * 数据意图后面，放在前面会把「成绩在哪看」抢成导航而不是成绩。
  */
 const RULES: IntentRule[] = [
-  { id: INTENT_HELP, keywords: ['你是谁', '能做什么', '能干什么', '你能干嘛', '会什么', '有什么功能', '帮助', '怎么用'], weight: 9 },
+  { id: INTENT_HELP, keywords: ['你是谁', '能做什么', '能干什么', '你能干嘛', '会什么', '有什么功能', '帮助', '怎么用', '能帮我做什么', '会做什么'], weight: 9 },
   // 报时：`new Date()` 就能答，不该落兜底。
   // ⚠ 关键词全部带「今天 / 现在」这类限定，**绝不放裸的「几号」「星期几」**：
   //   「考试几号」「星期几有课」都会被抢走 —— 前者是 exam，后者是 timetable，
   //   而这两句的真实意图都跟「今天是几号」无关。
   { id: INTENT_CLOCK, keywords: ['今天几号', '今天几月几号', '今天星期几', '今天周几', '今天礼拜几',
     '现在几号', '现在几点', '现在时间', '几点了', '今天日期', '今天的日期', '今天几号了',
+    '现在几月几号', '今天什么日子',
     '明天几号', '明天星期几', '明天周几'], weight: 9 },
   // 校历必须早于课表：「第几周」与「第几节」长得很像，但「放假 / 国庆」都是校历独有。
   // 「几周」必须单独列：用户更常说「这学期一共几周」，而不是「第几周」。
-  { id: INTENT_CALENDAR, keywords: ['第几周', '几周', '周次', '校历', '开学', '放假', '假期', '中秋', '国庆', '元旦', '春节', '寒假', '暑假', '期中', '什么时候考完'], weight: 9 },
+  { id: INTENT_CALENDAR, keywords: ['第几周', '几周', '周次', '周数', '校历', '开学', '放假', '假期', '中秋', '国庆', '元旦', '春节', '寒假', '暑假', '期中', '什么时候考完'], weight: 9 },
   // 下节课必须早于课表：都含「课」字，但「下节课」「现在上什么」只有一个答案
-  { id: INTENT_NEXT_CLASS, keywords: ['下节课', '下一节课', '下节是', '现在上什么', '现在在哪上', '马上有什么课', '接下来上什么', '还有多久上课'], weight: 9 },
+  { id: INTENT_NEXT_CLASS, keywords: ['下节课', '下一节课', '下一节', '下节是', '现在上什么', '现在在哪上', '马上有什么课', '接下来上什么', '接下来什么课', '快上课', '还有多久上课'], weight: 9 },
   { id: INTENT_CHANGELOG, keywords: ['最近更新', '更新了什么', '新版本', '版本号', '更新日志', '改了什么'], weight: 9 },
+  // 空档查询：权重 10 压过课表(7)。判据是「半天 / 没课 / 空闲」这类**空档词**。
+  // ⚠ 不放裸「空」：「空教室」那组已经占了，裸「空」会把自习室查询抢过来。
+  { id: INTENT_FREE_HALF, keywords: ['半天没课', '半天没有课', '半天有空', '哪天没课', '哪天有空', '什么时候没课',
+    '空闲时间', '没课的时候', '哪天休息', '半天有课吗', '有空的时间', '没课吗', '有空吗',
+    '哪天空', '哪天课少', '哪天没安排'], weight: 10 },
   // ⚠ 这组关键词**必须与 `AgentNav` 的 `UNSUPPORTED` 表对齐**（选课/作业/网课/论坛/缴费/定位/录屏）。
 //   历史 bug：这里写的是「图书馆 / 通知公告 / 校园新闻」，而那表里一条都没有，
 //   于是 `unsupportedOf()` 恒返回 null，用户问什么都是同一句「这个功能应用里没有」——
@@ -115,11 +140,13 @@ const RULES: IntentRule[] = [
     //   而 `answerLevelExam` 里明明有 `input.indexOf('计算机')` 的分支。
     '计算机二级', '计算机一级', '国二', '国一', '二级过了', '二级过没'], weight: 9 },
   { id: INTENT_PROFILE, keywords: ['哪个班', '学号', '辅导员', '我叫什么', '我的信息', '什么专业', '哪个学院', '个人信息'], weight: 9 },
-  { id: INTENT_EXAM, keywords: ['考试', '期末', '补考', '重修考试', '监考', '考场', '考完', '几号考'], weight: 9 },
+  { id: INTENT_EXAM, keywords: ['考试', '期末', '补考', '重修考试', '监考', '考场', '考完', '几号考',
+    '哪天考', '什么时候考', '考几门', '还剩几场'], weight: 9 },
   { id: INTENT_EMPTY_ROOM, keywords: ['空教室', '空闲教室', '自习室', '哪有空', '哪儿空', '空着', '有空教室', '自习'], weight: 9 },
   { id: INTENT_ECARD, keywords: ['余额', '一卡通', '饭卡', '卡里', '校园卡', '消费记录', '充值', '消费', '花了多少', '刷了多少', '吃了多少'], weight: 9 },
   { id: INTENT_ACADEMIC, keywords: ['绩点', '学分', '排名', '总评', '加权', '学业', '平均分', '通过率', '及格率', '挂科率'], weight: 8 },
-  { id: INTENT_SCORE, keywords: ['成绩', '分数', '多少分', '挂了', '挂科', '及格', '考了多少', '最差', '最低分', '最高分'], weight: 8 },
+  { id: INTENT_SCORE, keywords: ['成绩', '分数', '多少分', '挂了', '挂科', '及格', '考了多少', '最差', '最低分', '最高分',
+    '出分'], weight: 8 },
   // ⚠ 「两节/三节…」这类**数量反驳句**必须单列：用户说「今天不就两节吗」时既没有
   //   「几节」也没有「课表」，整句落到兜底 —— 而他其实是在问今天的节数。
   //   只收「一~八节」这种具体数量，**不收裸「节」**：裸「节」会把「国庆节」「章节」
@@ -129,7 +156,7 @@ const RULES: IntentRule[] = [
   // ⚠ 权重 10 比校历的 9 高：用户说「周次为什么不对」时，命中的是「周次」（校历 9），
   //   但他真正要的是「怎么改」，所以这里必须压过校历。同理「同一门课显示了两遍」含「课」，
   //   但 timetable 只认「什么课/有课/课程…」，不会被抢。
-  { id: INTENT_SETTINGS, keywords: ['周次不对', '周次为什', '周末没课', '周末不显示', '收不到', '课前提醒', '没有提醒', '提醒不响', '课程合并', '节次不对', '作息设置', '显示周次', '两遍', '重复', '两条'], weight: 10 },
+  { id: INTENT_SETTINGS, keywords: ['周次不对', '周次为什', '周末没课', '周末不显示', '收不到', '课前提醒', '没有提醒', '提醒不响', '不提醒', '课程合并', '节次不对', '作息设置', '显示周次', '两遍', '重复', '两条'], weight: 10 },
   // 南医大 / 南依助手常识：答案来自 AgentKB（不需要数据，也不可能"读不到缓存"）。
   // ⚠ 权重刻意低于课表(7)，且**关键词只放具体实体、绝不放「南医大」三个字**：
   //   「南医大今天有什么课」若因「南医大」得 8 分就会压过 timetable 的 7 分，
@@ -143,7 +170,9 @@ const RULES: IntentRule[] = [
   //    这也正是那条兜底存在的意义 —— 不必为每个近义说法都在这里加一条。）
   { id: INTENT_APP_INFO, keywords: ['南依助手是', '数据从哪', '数据传哪', '数据传', '上传吗', '上传到哪', '会传', '隐私政策', '收费吗', '要收费', '收钱', '要钱吗', '免费吗', '有广告吗', '怎么登录', '登录不上', '掉登录', '掉线', '桌面卡片', '小组件', '服务卡片', '备份', '换手机', '主题色', '深色模式', '多语言', '备案号'], weight: 7 },
   // 导航放最后：同分时让数据意图先答（「空教室在哪查」给结果比给路径有用）
-  { id: INTENT_NAV, keywords: ['在哪看', '在哪查', '在哪个页面', '怎么打开', '哪里设置', '在哪设置', '功能在哪', '怎么查看'], weight: 9 }
+  { id: INTENT_NAV, keywords: ['在哪看', '在哪查', '在哪个页面', '怎么打开', '哪里设置', '在哪设置', '功能在哪', '怎么查看'], weight: 9 },
+  // 致谢：权重刻意低于一切数据意图（见文件头 INTENT_THANKS 注释）
+  { id: INTENT_THANKS, keywords: ['谢谢', '多谢', '感谢', '谢了', '辛苦了', 'thank'], weight: 6 }
 ];
 
 /**
@@ -188,7 +217,17 @@ const FIXES: WordFix[] = [
   { from: '培样方案', to: '培养方案' }, { from: '培洋方案', to: '培养方案' },
   // 日期：语音转写把「今天」听成「几天」是高频错，真机日志实证（「几天几号」答成能力清单）。
   // ⚠ 必须等长（天→天），否则会改句长。
-  { from: '几天几号', to: '今天几号' }, { from: '几天是几号', to: '今天是几号' }
+  { from: '几天几号', to: '今天几号' }, { from: '几天是几号', to: '今天是几号' },
+  // ── 2.10.60 微训练：同一类「同音不同字」补全 ──
+  // 上面那批是第一轮收的（来自用户实际投诉），这批是把 `克/客/课`、`绩/积/记` 这类
+  // **同音族**一次补齐 —— 语音转写错字是长尾，只补用户投诉过的那几个，
+  // 换个说法照样听不懂。全部等长、且目标词必须是规则表里已有的词，宁漏不错。
+  { from: '棵表', to: '课表' }, { from: '科表', to: '课表' },
+  { from: '今夭', to: '今天' }, { from: '明夭', to: '明天' }, { from: '后夭', to: '后天' },
+  { from: '周未', to: '周末' }, { from: '板天', to: '半天' },
+  { from: '绩典', to: '绩点' }, { from: '记点', to: '绩点' }, { from: '基典', to: '绩点' },
+  { from: '成际', to: '成绩' }, { from: '学份', to: '学分' }, { from: '余客', to: '余额' },
+  { from: '考使', to: '考试' }, { from: '衣卡通', to: '一卡通' }
 ];
 
 /**
@@ -367,6 +406,13 @@ function scoreRules(text: string, skipClock: boolean): IntentMatch {
   let bestId: string = INTENT_UNKNOWN;
   let bestScore: number = 0;
   let bestStrong: boolean = false;
+  // 强词单独走一条通道：**一个强信号不能被一串弱词淹掉**。
+  // 踩过：「下一节什么课」里 nextClass 只命中「下一节」(9)，而 timetable 命中
+  // 「什么课」+「一节」(7+7=14) —— 按总分算课表赢，答成了整张课表，
+  // 而用户问的就是"下一节"。强词（weight≥9）本来就是"命中即定案"的语义，
+  // 现在才真正落实：有强词就只在强词之间比。
+  let strongId: string = INTENT_UNKNOWN;
+  let strongScore: number = -1;
   for (let i: number = 0; i < RULES.length; i++) {
     const rule: IntentRule = RULES[i];
     if (skipClock && rule.id === INTENT_CLOCK) {
@@ -382,12 +428,20 @@ function scoreRules(text: string, skipClock: boolean): IntentMatch {
       continue;
     }
     const score: number = hits * rule.weight;
+    if (rule.weight >= 9 && score > strongScore) {
+      strongScore = score;
+      strongId = rule.id;
+    }
     // 严格大于才替换 ⇒ 同分保留表内靠前的那条
     if (score > bestScore) {
       bestScore = score;
       bestId = rule.id;
       bestStrong = rule.weight >= 9;
     }
+  }
+  if (strongId !== INTENT_UNKNOWN) {
+    const sr: IntentMatch = { id: strongId, score: strongScore, strong: true };
+    return sr;
   }
   const r: IntentMatch = { id: bestId, score: bestScore, strong: bestStrong };
   return r;

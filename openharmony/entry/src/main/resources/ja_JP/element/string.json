@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "新しい成績やお知らせを定期的に確認し、更新があれば通知します"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "次の授業"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "残り時間と教室"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "次の授業"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "残り時間と教室"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "授業予告・不透明"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "今日・明日の講義を一覧表示。日付をタップで切り替え（背景は不透明で、壁紙に追従しません）"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "試験カウントダウン・不透明"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "複数の試験をめくって確認。タップで追跡する試験を選択（背景は不透明で、壁紙に追従しません）"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "今日の授業・不透明"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "今日の講義を表示します（背景は不透明で、壁紙に追従しません）"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "学業成績・不透明"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "GPA・順位・修得単位数を表示します（背景は不透明で、壁紙に追従しません）"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "今週の時間割・不透明"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "7日間の授業を一覧（背景は不透明で、壁紙に追従しません）"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "次の授業・不透明"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "現在または次の授業の時間と教室（背景は不透明で、壁紙に追従しません）"
     }
   ]
 }

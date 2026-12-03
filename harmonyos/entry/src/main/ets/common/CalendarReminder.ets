@@ -435,9 +435,8 @@ export class CalendarReminder {
    * 用 `\u0001` 做分隔符（不可打印、不会出现在课名里），避免"甲|乙"和"甲乙"撞车。
    */
   private static bodySigOf(o: Occurrence): string {
-    const place: string = o.location.length > 0 ? o.location : T('地点待定');
-    const title: string = T('{0} 即将上课', o.name);
-    const desc: string = `${o.startText}-${o.endText} · ${place} · ${CoursePlan.sectionText(o)}`;
+    const title: string = CoursePlan.reminderTitle(o);
+    const desc: string = CoursePlan.reminderBody(o);
     return `${title}\u0001${desc}\u0001${o.location}`;
   }
 
@@ -457,15 +456,14 @@ export class CalendarReminder {
   private static buildEvent(o: Occurrence, startMs: number, lead: number): calendarManager.Event {
     const endMs0: number = CoursePlan.dateAt(o, o.endMin).getTime();
     const endMs: number = endMs0 > startMs ? endMs0 : startMs + 45 * 60 * 1000;
-    const place: string = o.location.length > 0 ? o.location : T('地点待定');
     const ev: calendarManager.Event = {
       type: calendarManager.EventType.NORMAL,
-      title: T('{0} 即将上课', o.name),
+      title: CoursePlan.reminderTitle(o),
       startTime: startMs,
       endTime: endMs,
       isAllDay: false,
       isLunar: false,
-      description: `${o.startText}-${o.endText} · ${place} · ${CoursePlan.sectionText(o)}`,
+      description: CoursePlan.reminderBody(o),
       reminderTime: [lead],
       location: o.location.length > 0 ? { location: o.location } : undefined
     };

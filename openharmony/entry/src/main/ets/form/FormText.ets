@@ -105,6 +105,10 @@ export function applyLabels(p: FormPayload): void {
   p.lblOngoing = T('上课中');
   // 模板交给卡片：卡片侧按当前时间重算 N，避免「还有 45 分钟」在两次刷新之间失真
   p.lblMinutesLeft = T('还有 {0} 分钟');
+  // 锁屏 1*1 圆形卡专用：数字下方的单位词。
+  // 不能拿上面那句去掉 {0} 来凑 —— 中文会得到「还有  分钟」、日语「あと 分」，
+  // 圆形卡上放不下整句，只能用单字单位。
+  p.lblMinuteUnit = T('分钟');
   p.lblGpa = 'GPA';
   p.lblExamsLeft = T('待考 {0} 场');
 }

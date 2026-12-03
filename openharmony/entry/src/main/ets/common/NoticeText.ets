@@ -14,8 +14,17 @@
  * 这里统一做「取首句 → 超长截断」，并使用 `splitTitleBody()` 把剩余部分精确交给正文。
  */
 
-/** 简化标题的字数上限：列表一行约 18 字，详情最多两行约 42 字，取中间偏保守 */
-export const NOTICE_TITLE_MAX: number = 32;
+/**
+ * 标题长度「算长」的门槛（超过它才去做取首句）。
+ *
+ * ⚠ 2.10.45 之前这里是**硬截断上限**（32 字 + `…`）：教务长通知的标题常就是整段正文，
+ *   于是列表里全是「……标…」这种半句话，详情页标题也以省略号收尾，正文从句子中间接上，
+ *   用户读到的是一条被腰斩的消息。现在改成**只决定"要不要取首句"，绝不截字**：
+ *   找不到句读就原样返回整行，由 UI 的行数上限决定视觉，文字一个不丢。
+ */
+export const NOTICE_TITLE_MAX: number = 60;
+/** 句读最早出现的下标：防止「通知。」这种两字标题被切成空串 */
+export const NOTICE_SENTENCE_FLOOR: number = 8;
 /** 句读：中文全角 + 英文半角（教务标题两种都出现） */
 export const NOTICE_SENTENCE_END: string = '。！？；!?;.';
 
@@ -45,8 +54,14 @@ export function looksLikeClauseHead(line: string): boolean {
 /**
  * 把「一整段正文当标题」的消息压成一句真标题。
  *
- * 顺序：取首行 → 不够长就原样返回 → 找句读切 → 实在没有句读才硬截 32 字加省略号。
- * 句读只从 1/3 处开始找：否则「通知。」这种两字标题会被切成空串。
+ * 规则（顺序）：
+ *   ① 只取首行（教务正文里的换行就是段落）；
+ *   ② 不长于 max ⇒ 原样返回，一个字不动；
+ *   ③ 过长 ⇒ 在 [NOTICE_SENTENCE_FLOOR, max+8) 里找第一个句读，切到句读为止；
+ *   ④ **仍然找不到句读 ⇒ 原样返回整行**（宁可在 UI 上多占两行，也不截断内容）。
+ *
+ * ⚠ 第 ④ 条是 2.10.45 的关键改动：以前这里会硬切 32 字并加 `…`，
+ *   用户看到的标题永远是半句话，且正文从半句之后接上 —— 读起来像被裁过的截图。
  */
 export function briefTitle(raw: string, max: number = NOTICE_TITLE_MAX): string {
   let s: string = raw.replace(/\r\n/g, '\n').trim();
@@ -60,14 +75,15 @@ export function briefTitle(raw: string, max: number = NOTICE_TITLE_MAX): string 
   if (s.length <= max) {
     return s;
   }
-  const floor: number = Math.floor(max / 3);
+  const floor: number = Math.min(NOTICE_SENTENCE_FLOOR, Math.floor(max / 3));
   const cap: number = Math.min(s.length, max + 8);
   for (let i: number = floor; i < cap; i++) {
     if (NOTICE_SENTENCE_END.indexOf(s.charAt(i)) >= 0) {
       return s.substring(0, i + 1);
     }
   }
-  return `${s.substring(0, max)}…`;
+  // 找不到句读：整行返回，不截断、不加省略号
+  return s;
 }
 
 /** 硬折行拼接：中文直接相连，西文补一个空格（教务正文两种折行都有） */

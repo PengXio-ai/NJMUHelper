@@ -9,14 +9,89 @@
  * 依赖：本文件不 import 任何 @kit，两个进程都能安全引用。
  */
 
+// 色值工具（纯函数、无 @kit 依赖）—— 卡片侧与 Ability 侧共用同一套实现，
+// 避免「Ability 认为是合法色、卡片侧渲染成透明」这种跨进程口径分叉。
+import { CardKit, normHex } from '../widgets/CardKit';
+
 /** 契约版本：卡片页可用它做旧字段兼容 */
 export const FORM_SCHEMA: number = 2;
+
 
 /** 周课表 JSON 版本 */
 export const WEEKLY_VER: number = 2;
 
 /** 卡片尺寸（'2*2' / '2*4' / '4*4' / '2*1' / '1*2' / '6*4' / '2*3' / 'unknown'） */
 export type FormSize = string;
+
+/**
+ * 卡片的用户自定义外观。
+ *
+ * 只存「用户改过的项」，空串一律表示"用默认值" —— 这样默认外观永远跟随 CardKit
+ * 的深浅两套色值，不会在版本升级后被钉死在某一次写死的旧色上。
+ */
+export interface FormAppearance {
+  /** 自定义卡片底色（`#RRGGBB` / `#AARRGGBB`；'' = 默认卡底） */
+  bg: string;
+  /** 自定义前景（文字/图标）色（'' = 按 bg 自动推导可读反色） */
+  fg: string;
+}
+
+/** 空外观（默认配色）。模块级常量：热路径上不该每次 new */
+export const NO_APPEARANCE: FormAppearance = { bg: '', fg: '' };
+
+/** 外观解析结果（可直接喂给 buildFormData） */
+export interface ResolvedAppearance {
+  /** 规范化后的自定义底色（'' = 没设 / 非法） */
+  bg: string;
+  /** 规范化后的自定义前景色 */
+  fg: string;
+  /** 是否不透明版卡片 */
+  solid: boolean;
+  /** 卡片最终使用的主文字色（空串 = 退回默认配色） */
+  textColor: string;
+}
+
+/**
+ * 把「卡片名 + 用户外观 + 系统反色」解析成一份可直接下发的确定值。
+ *
+ * 为什么必须是**唯一入口**：这份逻辑同时被 `EntryFormAbility`（系统触发刷新）
+ * 和 `FormRefresh`（App 内数据变了主动推）使用。两处各写一遍的话，
+ * 迟早会出现「在应用里改完颜色是深蓝、等系统刷新一次又变回白卡」这种口径分叉。
+ *
+ * 优先级（从高到低）：
+ *   ① 用户自定义前景色
+ *   ② 按用户自定义底色推导的可读反色（只设底色、没设字色的情形）
+ *   ③ 系统下发的反色（**仅透明卡**）
+ *
+ * ⚠ `solid` 只屏蔽**系统**反色，不能连用户选择一起屏蔽：
+ *   不透明卡的卖点是"外貌固定、不随壁纸变"，所以系统反色对它没意义（换张壁纸会
+ *   突然变浅字/变透明，等于用户白选）；但用户自己设的底色与字色恰恰是这张卡
+ *   唯一的外观来源 —— 一起屏蔽掉就会出现「选了深蓝底、字还是深色」的黑底黑字。
+ *
+ * @param cardName form_config.json 的 name（用于识别 `*_solid_*`）
+ * @param ap 用户外观（没设过传 NO_APPEARANCE）
+ * @param sysTextColor 系统下发的反色主文字色（没下发传 ''）
+ */
+export function resolveAppearance(cardName: string, ap: FormAppearance,
+  sysTextColor: string): ResolvedAppearance {
+  const solid: boolean = (cardName ?? '').indexOf('_solid_') >= 0;
+  const bg: string = normHex(ap.bg ?? '');
+  const fg: string = normHex(ap.fg ?? '');
+  // 系统反色只对透明卡有意义（solid 卡恒为空串 ⇒ 卡片侧退回标准深浅两套色）
+  const sysTc: string = solid ? '' : sysTextColor;
+  let tc: string = '';
+  if (fg.length > 0) {
+    tc = fg;
+  } else if (bg.length > 0) {
+    // 只设底色没设字色：按底色亮度自动配一个能读的反色。
+    // 推导失败（理论上不会，bg 已规范化）就退回系统反色，绝不留空导致文字消失。
+    const auto: string = CardKit.textOnBg(bg);
+    tc = auto.length > 0 ? auto : sysTc;
+  } else {
+    tc = sysTc;
+  }
+  return { bg: bg, fg: fg, solid: solid, textColor: tc };
+}
 
 /** 学期状态 */
 export const TERM_IN: string = 'inTerm';
@@ -53,6 +128,23 @@ export interface FormBuildOptions {
   cardName?: string;
   /** 注入当前时间（便于自测；不传取 new Date()） */
   now?: Date;
+  /**
+   * 系统下发的反色主文字色（原样来自 `HOST_BG_INVERSE_COLOR_KEY`，不传/空串＝没下发）。
+   * 只做透传，不做任何加工 —— 卡片页需要区分"没下发"和"下发了个深色"。
+   */
+  textColor?: string;
+  /**
+   * 用户自定义的卡片底色（`#RRGGBB` / `#AARRGGBB`；不传/空串 = 默认卡底）。
+   * 与 {@link textColor} 分开：前者是用户选择，后者是系统下发。
+   */
+  cardBg?: string;
+  /**
+   * 这张卡是否是不透明版（`*_solid_*`）。
+   *
+   * solid 卡的语义是「外貌固定、不随壁纸变」，所以它必须**忽略系统反色**：
+   * 否则用户明明选了不透明卡，换张壁纸又变透明了，等于白选。
+   */
+  solid?: boolean;
 }
 
 /** FormDimension 枚举值 → 尺寸字符串（不同版本透传的形态不一致，两种都要吃） */
@@ -112,12 +204,18 @@ export function toPayloadMap(p: FormPayload): Record<string, FormValue> {
     min['isDark'] = p.isDark;
     min['view'] = p.view;
     min['page'] = p.page;
+    min['textColor'] = p.textColor;
+    // 外观也必须兜底：漏了自定义底色，异常路径下卡片会从「用户设的深蓝」跳回默认白卡，
+    // 看着像"设置丢了"；漏了 solid，不透明卡会退回跟随壁纸
+    min['cardBg'] = p.cardBg;
+    min['solid'] = p.solid;
     min['lblClassPreview'] = p.lblClassPreview;
     min['lblTodayCourses'] = p.lblTodayCourses;
     min['lblExamCountdown'] = p.lblExamCountdown;
     min['lblScoreTitle'] = p.lblScoreTitle;
     min['lblWeeklyTitle'] = p.lblWeeklyTitle;
     min['lblNextClassTitle'] = p.lblNextClassTitle;
+    min['lblMinuteUnit'] = p.lblMinuteUnit;
     return min;
   }
 }
@@ -158,6 +256,32 @@ export class FormPayload {
   page: number = 0;
   /** 当前日期档+当前尺寸下一共有几屏（1 表示一屏放得下，卡片不画翻页条） */
   pageCount: number = 1;
+  /**
+   * 用户自定义的卡片底色（`#RRGGBB` / `#AARRGGBB`；空串 = 用默认卡底）。
+   *
+   * 为什么要与 {@link textColor} 分开存：
+   *   `textColor` 的语义是「系统下发的反色」，它**同时**决定"这张卡是否走背板透明"；
+   *   而自定义底色是用户的显式选择，不该被系统反色的有无左右。
+   *   合成一个字段会让「设了实色底 + 系统也下发了反色」变成"透明底 + 自定义字色"。
+   *   卡片侧由 `CardKit.cardBg(dark, textColor, cardBg)` 按「自定义底色 > 系统透明 > 默认卡底」取。
+   */
+  cardBg: string = '';
+  /**
+   * 这张卡是否是「不透明版」（form_config 里 `*_solid_*` 且 `transparencyEnabled:false`）。
+   *
+   * 判据由 Ability 侧按 form name 后缀判定后下发，卡片页不自己猜名字：
+   *   solid 卡即使系统误下发反色，也必须保持实色底 —— 否则用户选的"不透明版"
+   *   在换了张壁纸之后突然变透明，等于选择失效。
+   */
+  solid: boolean = false;
+  /**
+   * 系统下发的反色主文字色（`HOST_BG_INVERSE_COLOR_KEY` 的 mTextColor，#RRGGBB / #AARRGGBB）。
+   *
+   * 空串 = 系统没有下发（旧机型 / 未开通背板透明卡片权益 / 非透明场景）。
+   * 卡片页用它做**三态判据**：非空才透明、才反色；空则退回标准不透明卡底。
+   * 千万别把它当"默认白字"用 —— 没有反色却涂白字，浅色壁纸下整张卡就看不见了。
+   */
+  textColor: string = '';
 
   // ── 学期 ──
   status: string = TERM_UNKNOWN;
@@ -245,6 +369,8 @@ export class FormPayload {
   /** 状态文案模板：上课中 / 还有 {0} 分钟（卡片侧按当前时间重算分钟数） */
   lblOngoing: string = '';
   lblMinutesLeft: string = '';
+  /** 单位词「分钟」：锁屏 1*1 圆形卡放不下整句，只显示「25 / 分钟」 */
+  lblMinuteUnit: string = '';
   lblDemoExam: string = '';
   lblDemoHint: string = '';
   lblDemoAction: string = '';

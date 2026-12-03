@@ -40,6 +40,16 @@ struct ClassPreviewCard2x2 {
   @LocalStorageProp('lblClassPreview') lblTitle: string = '';
   @LocalStorageProp('lblNoCourseData') lblEmpty: string = '';
   @LocalStorageProp('lblOpenSchedule') lblOpen: string = '';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   /** 当前视图的课程（解析结果按 JSON 文本缓存，build 里会调用多次，避免重复 parse） */
   private cacheJson: string = '';
@@ -196,14 +206,14 @@ struct ClassPreviewCard2x2 {
         Text(item.n)
           .fontSize(this.compact() ? 11 : 12)
           .fontWeight(FontWeight.Medium)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
         if (showRoom && item.r.length > 0) {
           Text(item.r)
             .fontSize(9)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
@@ -214,7 +224,7 @@ struct ClassPreviewCard2x2 {
       .alignItems(HorizontalAlign.Start)
       Text(item.t)
         .fontSize(this.compact() ? 9 : 10)
-        .fontColor(CardKit.brand(this.isDark))
+        .fontColor(CardKit.accentOn(this.isDark, this.textColor))
         .maxLines(1)
         .flexShrink(0)
         .margin({ left: 4 })
@@ -236,7 +246,7 @@ struct ClassPreviewCard2x2 {
         Text(this.lblTitle)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(` ${this.slots().length} `)
@@ -254,7 +264,7 @@ struct ClassPreviewCard2x2 {
           Row() {
             Text('‹')
               .fontSize(11)
-              .fontColor(CardKit.brand(this.isDark))
+              .fontColor(CardKit.accentOn(this.isDark, this.textColor))
               .padding({ left: 5, right: 4, top: 5, bottom: 5 })
               .onClick(() => {
                 this.step(-1);
@@ -262,7 +272,7 @@ struct ClassPreviewCard2x2 {
             Text(this.dayLabel())
               .fontSize(9)
               .fontWeight(FontWeight.Medium)
-              .fontColor(CardKit.brand(this.isDark))
+              .fontColor(CardKit.accentOn(this.isDark, this.textColor))
               .maxLines(1)
               .padding({ left: 1, right: 1 })
               .onClick(() => {
@@ -273,13 +283,13 @@ struct ClassPreviewCard2x2 {
             if (!this.compact()) {
               Text(`${this.v() + 1}/3`)
                 .fontSize(8)
-                .fontColor(CardKit.textSecondary(this.isDark))
+                .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
                 .maxLines(1)
                 .margin({ left: 1 })
             }
             Text('›')
               .fontSize(11)
-              .fontColor(CardKit.brand(this.isDark))
+              .fontColor(CardKit.accentOn(this.isDark, this.textColor))
               .padding({ left: 4, right: 5, top: 5, bottom: 5 })
               .onClick(() => {
                 this.step(1);
@@ -287,7 +297,7 @@ struct ClassPreviewCard2x2 {
           }
           .padding({ left: 2, right: 2 })
           .borderRadius(HIT_H / 2)
-          .backgroundColor(CardKit.brandSoft(this.isDark))
+          .backgroundColor(CardKit.brandSoftOn(this.isDark, this.textColor))
           .alignItems(VerticalAlign.Center)
         }
       }
@@ -299,10 +309,10 @@ struct ClassPreviewCard2x2 {
         Column() {
           Text(this.lblEmpty)
             .fontSize(11)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           Text(this.lblOpen)
             .fontSize(8)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .margin({ top: 2 })
         }
         .width('100%')
@@ -325,7 +335,7 @@ struct ClassPreviewCard2x2 {
         Row() {
           Text(this.weekLabel)
             .fontSize(8)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .maxLines(1)
             .layoutWeight(1)
           if (this.totalPages() > 1) {
@@ -333,21 +343,21 @@ struct ClassPreviewCard2x2 {
             Row() {
               Text('‹')
                 .fontSize(10)
-                .fontColor(CardKit.brand(this.isDark))
+                .fontColor(CardKit.accentOn(this.isDark, this.textColor))
                 .padding({ left: 5, right: 3, top: 4, bottom: 4 })
                 .onClick(() => {
                   this.pageStep(-1);
                 })
               Text(`${this.curPage() + 1}/${this.totalPages()}`)
                 .fontSize(8)
-                .fontColor(CardKit.brand(this.isDark))
+                .fontColor(CardKit.accentOn(this.isDark, this.textColor))
                 .maxLines(1)
                 .onClick(() => {
                   this.pageStep(1);
                 })
               Text('›')
                 .fontSize(10)
-                .fontColor(CardKit.brand(this.isDark))
+                .fontColor(CardKit.accentOn(this.isDark, this.textColor))
                 .padding({ left: 3, right: 5, top: 4, bottom: 4 })
                 .onClick(() => {
                   this.pageStep(1);
@@ -355,7 +365,7 @@ struct ClassPreviewCard2x2 {
             }
             .padding({ left: 1, right: 1 })
             .borderRadius(10)
-            .backgroundColor(CardKit.brandSoft(this.isDark))
+            .backgroundColor(CardKit.brandSoftOn(this.isDark, this.textColor))
             .alignItems(VerticalAlign.Center)
             .flexShrink(0)
             .margin({ left: 4, right: 4 })
@@ -363,14 +373,14 @@ struct ClassPreviewCard2x2 {
           Row() {
             Text(this.refreshLabel)
               .fontSize(8)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .maxLines(1)
           }
           .height(HIT_H)
           .constraintSize({ minWidth: HIT_W })
           .padding({ left: 8, right: 8 })
           .borderRadius(HIT_H / 2)
-          .backgroundColor(CardKit.hit(this.isDark))
+          .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
           .justifyContent(FlexAlign.Center)
           .alignItems(VerticalAlign.Center)
           .flexShrink(0)
@@ -385,7 +395,7 @@ struct ClassPreviewCard2x2 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.open();

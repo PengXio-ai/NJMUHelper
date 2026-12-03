@@ -18,7 +18,12 @@ export class SheetUtil {
   static sheetWidth(): Dimension {
     try {
       const d = display.getDefaultDisplaySync();
-      const screenVp: number = px2vp(d.width);
+      // ⚠ 全局 `px2vp()` 自 API 18 起已废弃（@useinstead 指向 UIContext#px2vp），
+      //   而这里是**静态类**、拿不到 UIContext —— 用 `Display.densityPixels` 直接换算：
+      //   vp = px / densityPixels，与 px2vp 的默认算法同源（同一块屏的密度），
+      //   还避免了「A 屏的 width 配 B 屏的密度」这种跨屏错配。
+      const density: number = d.densityPixels > 0 ? d.densityPixels : 1;
+      const screenVp: number = d.width / density;
       const stored: number | undefined = AppStorage.get<number>('uiWinW');
       // 窗口宽不会大于屏宽；脏值（0 / 负数 / 被子窗口写成更大值）一律回退屏宽
       const winVp: number = stored !== undefined && stored > 0 && stored <= screenVp

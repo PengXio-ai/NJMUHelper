@@ -17,7 +17,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DataStore } from '../common/DataStore';
 import { FormStore, FormRecord } from './FormStore';
 import { buildFormData, nextRefreshMinutes } from './FormDataBuilder';
-import { FormPayload, FormValue, toPayloadMap } from './FormModel';
+import { FormAppearance, FormPayload, FormValue, NO_APPEARANCE, ResolvedAppearance,
+  resolveAppearance, toPayloadMap } from './FormModel';
 
 const TAG: string = 'FormRefresh';
 const DOMAIN: number = 0xFF00;
@@ -175,10 +176,14 @@ export class FormRefresh {
     const size: string = r.size !== undefined && r.size.length > 0 ? r.size : '2*2';
     const page: number = r.page === undefined ? 0 : r.page;
     try {
+      // 外观与 EntryFormAbility 走同一个解析入口：否则会出现「应用内改完是深蓝、
+      // 等系统定时刷新一次又变回白卡」这种两个进程口径分叉的问题。
+      const ap: FormAppearance = r.ap === undefined || r.ap === null ? NO_APPEARANCE : r.ap;
+      const look: ResolvedAppearance = resolveAppearance(r.name, ap, r.tc === undefined ? '' : r.tc);
       const payload: FormPayload = buildFormData({
         view: r.view, page: page, size: size, isDark: dark,
         // 按卡裁剪：考试卡不算课表、课程卡不算成绩，这是「点一下多久看到变化」的主要开销
-        cardName: r.name
+        cardName: r.name, textColor: look.textColor, cardBg: look.bg, solid: look.solid
       });
       // 注意：必须转纯对象再下发（类实例在部分系统版本会丢字段 → 卡片白屏）
       const data: Record<string, FormValue> = toPayloadMap(payload);

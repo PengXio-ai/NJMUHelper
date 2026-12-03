@@ -14,7 +14,8 @@
  * 使用 @hms.collaboration.rcp：autoRedirect 默认 true，这里显式关闭并手动跟随，
  * 以在每一步注入/收集"按路径匹配"的 Cookie，规避同名 JSESSIONID 跨路径串味导致无限重定向/901。
  */
-import rcp from '@hms.collaboration.rcp';
+// 开源鸿蒙：@hms.collaboration.rcp 不存在，走本工程的同名替身（Cookie 由 CookieJar 管）
+import * as rcp from '../common/oh/RcpCompat';
 import { util } from '@kit.ArkTS';
 import { aesEncryptPassword } from '../common/AesUtil';
 import { LogStore } from '../common/LogStore';
@@ -725,14 +726,15 @@ export class CasApi {
    * 让外层按顺序落到下一档（CASTGC → 账号密码）而不是干等。
    */
   private static newSession(): rcp.Session {
-    return rcp.createSession({
-      requestConfiguration: {
-        transfer: {
-          autoRedirect: false,
-          timeout: { connectMs: 5000, transferMs: 7000 }
-        } as rcp.TransferConfiguration
-      }
-    });
+    // ⚠ 开源鸿蒙版：必须先落成显式类型的常量，ArkTS 不接受 `{...} as 接口` 这种无类型字面量
+    const transfer: rcp.TransferConfiguration = {
+      autoRedirect: false,
+      timeout: { connectMs: 5000, transferMs: 7000 }
+    };
+    const cfg: rcp.SessionConfiguration = {
+      requestConfiguration: { transfer: transfer }
+    };
+    return rcp.createSession(cfg);
   }
 
   /** 冷启动自动重登：仅用持久化的 CASTGC 重新换取 jwxt 会话（不重新输入密码）。

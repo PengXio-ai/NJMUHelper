@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "Controlla periodicamente nuovi voti e avvisi e invia una notifica agli aggiornamenti"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Prossima lezione"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Tempo rimanente e aula"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Prossima lezione"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Tempo rimanente e aula"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Prossima lezione · Opaco"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Lezioni di oggi e domani in sintesi, tocca la data per cambiare (sfondo opaco, non segue lo sfondo)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Conto alla rovescia · Opaco"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Scorri più esami e tocca per scegliere quello da seguire (sfondo opaco, non segue lo sfondo)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Lezioni di oggi · Opaco"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Mostra le lezioni di oggi (sfondo opaco, non segue lo sfondo)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Carriera · Opaco"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Mostra media, posizione e crediti acquisiti (sfondo opaco, non segue lo sfondo)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Orario settimanale · Opaco"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Tutti e sette i giorni in vista (sfondo opaco, non segue lo sfondo)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Prossima lezione · Opaco"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Orario e aula della lezione attuale o successiva (sfondo opaco, non segue lo sfondo)"
     }
   ]
 }

@@ -25,6 +25,16 @@ struct NextClassCard2x2 {
   /** 「上课中」/「还有 {0} 分钟」：模板由 Ability 预翻译，N 由卡片按当前时间重算 */
   @LocalStorageProp('lblOngoing') lblOngoing: string = '';
   @LocalStorageProp('lblMinutesLeft') lblMinutesLeft: string = '';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   private wide(): boolean {
     return this.formSize === '2*4' || this.formSize === '4*4';
@@ -145,14 +155,14 @@ struct NextClassCard2x2 {
     Row() {
       Text(this.refreshLabel)
         .fontSize(8)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .maxLines(1)
     }
     .height(HIT_H)
     .constraintSize({ minWidth: HIT_W })
     .padding({ left: 8, right: 8 })
     .borderRadius(HIT_H / 2)
-    .backgroundColor(CardKit.hit(this.isDark))
+    .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
@@ -166,12 +176,12 @@ struct NextClassCard2x2 {
         Text(this.lblTitle)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
         Blank()
         Text(this.weekLabel)
           .fontSize(8)
-          .fontColor(CardKit.textTertiary(this.isDark))
+          .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           .maxLines(1)
       }
       .width('100%')
@@ -181,18 +191,18 @@ struct NextClassCard2x2 {
         Column() {
           Text(this.lblNone)
             .fontSize(12)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           Row() {
             Text(this.refreshLabel)
               .fontSize(8)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .maxLines(1)
           }
           .height(HIT_H)
           .constraintSize({ minWidth: HIT_W })
           .padding({ left: 8, right: 8 })
           .borderRadius(HIT_H / 2)
-          .backgroundColor(CardKit.hit(this.isDark))
+          .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
           .justifyContent(FlexAlign.Center)
           .alignItems(VerticalAlign.Center)
           .margin({ top: 4 })
@@ -216,14 +226,14 @@ struct NextClassCard2x2 {
         .height(19)
         .padding({ left: 7, right: 7 })
         .borderRadius(10)
-        .backgroundColor(this.liveOngoing() ? CardKit.brand(this.isDark) : CardKit.brandSoft(this.isDark))
+        .backgroundColor(this.liveOngoing() ? CardKit.brand(this.isDark) : CardKit.brandSoftOn(this.isDark, this.textColor))
         .alignItems(VerticalAlign.Center)
         .margin({ top: 5 })
 
         Text(this.courseName())
           .fontSize(this.wide() ? 15 : 14)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -232,7 +242,7 @@ struct NextClassCard2x2 {
         if (this.room().length > 0) {
           Text(this.room())
             .fontSize(10)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
@@ -252,7 +262,7 @@ struct NextClassCard2x2 {
           .width('100%')
           .height(3)
           .borderRadius(2)
-          .backgroundColor(CardKit.chip(this.isDark))
+          .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.chip(this.isDark)))
           .margin({ top: 6 })
         }
 
@@ -261,7 +271,7 @@ struct NextClassCard2x2 {
         Row() {
           Text(this.timeRange())
             .fontSize(10)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .maxLines(1)
           Blank()
           // 刷新热区：用户想立刻重算「还有几分钟」时不用进应用
@@ -274,7 +284,7 @@ struct NextClassCard2x2 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.open();

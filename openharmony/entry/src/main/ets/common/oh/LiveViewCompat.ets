@@ -13,6 +13,10 @@
  *
  * ⚠ 类型形状必须与真实 `liveViewManager` 一致（字段名、可选性、嵌套结构），
  *   否则 Gateway 里的对象字面量会报 arkts-no-untyped-obj-literals —— 下面严格照抄实际用法。
+ * ⚠ 真实 SDK 是 `namespace liveViewManager`，`liveViewManager.LiveView` 可直接当**类型**用。
+ *   ArkTS 不支持在本工程里再造 namespace，所以 OH 版文件由 `tools/sync-oh.py` 做两件事：
+ *     ① import 换成 `./oh/LiveViewCompat`；② 类型引用 `liveViewManager.Xxx` 改成本文件导出的 `Xxx`。
+ *   改这里的类型名时，记得同步 sync-oh.py 的 LIVETYPE_RE。
  */
 
 /** 胶囊类型 */
@@ -25,7 +29,8 @@ export enum CapsuleType {
 /** 布局类型 */
 export enum LayoutType {
   LAYOUT_TYPE_FLIGHT = 0,
-  LAYOUT_TYPE_TIMER = 1
+  LAYOUT_TYPE_TIMER = 1,
+  LAYOUT_TYPE_PROGRESS = 2
 }
 
 /** 生命周期模式 */
@@ -34,19 +39,37 @@ export enum LifeCycleMode {
   KEEP = 1
 }
 
+/** 进度条指示器类型 */
+export enum IndicatorType {
+  INDICATOR_TYPE_UNDISPLAYED = 0,
+  INDICATOR_TYPE_DISPLAYED = 1
+}
+
 /** 文本片段（primary.content 是数组） */
 export interface LiveViewText {
   text: string;
 }
 
 /** 布局数据（flight 布局的四段文案） */
-export interface LayoutData {
+export interface FlightLayout {
   layoutType: LayoutType;
   firstTitle?: string;
   firstContent?: string;
   lastTitle?: string;
   lastContent?: string;
 }
+
+/** 进度条布局 */
+export interface ProgressLayout {
+  layoutType: LayoutType;
+  progress?: number;
+  color?: string;
+  backgroundColor?: string;
+  indicatorType?: IndicatorType;
+}
+
+/** 布局数据（兼容旧名：LayoutData = FlightLayout） */
+export type LayoutData = FlightLayout;
 
 /** 主区数据 */
 export interface PrimaryData {
@@ -55,7 +78,7 @@ export interface PrimaryData {
   keepTime?: number;
   aliveTime?: number;
   clickAction?: Object;
-  layoutData?: LayoutData;
+  layoutData?: FlightLayout | ProgressLayout;
 }
 
 /** 计时胶囊 */
@@ -67,10 +90,20 @@ export interface TimerCapsule {
   isCountdown?: boolean;
 }
 
+/** 进度胶囊 */
+export interface ProgressCapsule {
+  type: CapsuleType;
+  status?: number;
+  max?: number;
+  progress?: number;
+  indeterminate?: boolean;
+  content?: string;
+}
+
 /** 实况窗数据体 */
 export interface LiveViewData {
   primary?: PrimaryData;
-  capsule?: TimerCapsule;
+  capsule?: TimerCapsule | ProgressCapsule;
 }
 
 /** 实况窗本体 */
@@ -110,7 +143,7 @@ export async function updateLiveView(_liveView: LiveView): Promise<void> {
   throw new Error('LiveViewKit unavailable on OpenHarmony');
 }
 
-export async function stopLiveView(_options: StopLiveViewOptions): Promise<void> {
+export async function stopLiveView(_options: LiveView): Promise<void> {
   throw new Error('LiveViewKit unavailable on OpenHarmony');
 }
 

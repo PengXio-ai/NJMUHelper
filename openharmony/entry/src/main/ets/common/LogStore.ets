@@ -15,6 +15,7 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppState } from './AppState';
 import { DeviceForm } from './DeviceForm';
 
@@ -90,6 +91,10 @@ interface LogDisk {
 export class LogStore {
   /** 环形日志上限 */
   static readonly LOG_LIMIT: number = 300;
+  /** hilog 域（与 EntryAbility 保持一致，便于 `hilog -T` 单点过滤） */
+  private static readonly DOMAIN: number = 0x0000;
+  /** hilog tag：`hdc shell hilog -T NJMUHelper` 即可只看本应用业务日志 */
+  private static readonly TAG: string = 'NJMUHelper';
   /** 响应体片段最大长度（页面展示预览用） */
   static readonly BODY_PREVIEW_LEN: number = 400;
   /** 完整响应体最大长度（详情展开/导出用；超长才截断，避免内存失控） */
@@ -122,6 +127,8 @@ export class LogStore {
   private static attachments: string[] = [];
   /** 附件目录名（缓存目录下） */
   static readonly ATTACH_DIR: string = 'log_attachments';
+  /** 端 A2A 扩展进程的轨迹文件名（与 AgentTrace.FILE 必须一致） */
+  static readonly EXT_TRACE_FILE: string = 'agent_ext.log';
   /** 是否继续收集（日志页右上角开关控制：关 = 暂停收集但保留已有日志）
    *  响应式（AppStorage 'logCollecting'）：我的页"日志详情"入口状态灯跟随 */
   static get collecting(): boolean {
@@ -404,6 +411,12 @@ export class LogStore {
     if (!LogStore.active()) {
       return;
     }
+    // 同步打一份到系统日志（hilog），否则真机排查时 `hdc shell hilog` 什么都抓不到：
+    // 应用内日志页要把 UI 开到那一页才能看，恰恰是「页面因这个错误挂了」时最够不着的地方。
+    // 用 warn 级别、固定 tag，`hilog -T NJMUHelper` 就能过滤出来。
+    // 只在调试开关打开时输出，正式包默认关闭（对上架「含测试数据」的要求不构成影响）。
+    hilog.info(LogStore.DOMAIN, LogStore.TAG, '%{public}s/%{public}s %{public}s %{public}s',
+      module, action, result, detail);
     const e: LogEntry = new LogEntry();
     e.time = LogStore.now();
     e.module = module;
@@ -637,6 +650,7 @@ export class LogStore {
   static clear(): void {
     LogStore.logs = [];
     LogStore.clearDisk();
+    LogStore.clearExtTrace();
     // 清空后允许重写一次环境快照：否则"清完之后新产生的那批日志"会永远缺环境头，
     // 而清空往往正是用户准备"重新复现一次问题"的时刻
     LogStore.envWritten = false;
@@ -670,6 +684,87 @@ export class LogStore {
   static clearAll(): void {
     LogStore.clear();
     LogStore.clearAttachments();
+  }
+
+  // ─────────────────── 端 A2A 扩展进程的落盘轨迹 ───────────────────
+
+  /**
+   * 扩展进程轨迹文件路径（不存在返回空串）。
+   *
+   * 为什么日志导出必须带上它：`NjmuAgentExtAbility` 跑在**系统卡片/A2A 的独立进程**里，
+   * 它写的 hilog 与 LogStore 一条都不在主进程的环形日志里。而「小艺转圈没反应」
+   * 恰恰只能由扩展侧证明：到底是没被拉起、拉起后 server 为空、还是回了话却发不出去。
+   * 不带这个文件，用户导出的日志永远只能证明「小艺发了请求」，证明不了「应用收到了没有」。
+   */
+  static extTracePath(): string {
+    const c: common.Context | null = LogStore.ctx;
+    if (c === null) {
+      return '';
+    }
+    const p: string = `${c.filesDir}/${LogStore.DISK_DIR}/${LogStore.EXT_TRACE_FILE}`;
+    try {
+      return fileIo.accessSync(p) ? p : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /** 导出时应一并打包的全部文件：扩展轨迹（若有）+ 用户收集的附件 */
+  static exportFiles(): string[] {
+    const out: string[] = [];
+    const trace: string = LogStore.extTracePath();
+    if (trace.length > 0) {
+      out.push(trace);
+    }
+    const atts: string[] = LogStore.attachmentsAll();
+    for (const a of atts) {
+      if (out.indexOf(a) < 0) {
+        out.push(a);
+      }
+    }
+    return out;
+  }
+
+  /** 扩展轨迹的文本内容（导出抬头里附一份摘要用；读不出返回空串） */
+  static extTraceText(): string {
+    const p: string = LogStore.extTracePath();
+    if (p.length === 0) {
+      return '';
+    }
+    try {
+      const size: number = fileIo.statSync(p).size;
+      if (size <= 0) {
+        return '';
+      }
+      // 只读尾部 64KB：轨迹是环形的，最新的永远在最后
+      const start: number = size > 65536 ? size - 65536 : 0;
+      const f = fileIo.openSync(p, fileIo.OpenMode.READ_ONLY);
+      try {
+        const buf: ArrayBuffer = new ArrayBuffer(size - start);
+        const n: number = start > 0
+          ? fileIo.readSync(f.fd, buf, { offset: start })
+          : fileIo.readSync(f.fd, buf);
+        return util.TextDecoder.create('utf-8', { ignoreBOM: true })
+          .decodeToString(new Uint8Array(buf.slice(0, n)));
+      } finally {
+        fileIo.closeSync(f);
+      }
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /** 删除扩展轨迹（清空日志时一并清，避免下次导出混入上一轮现场） */
+  static clearExtTrace(): void {
+    const p: string = LogStore.extTracePath();
+    if (p.length === 0) {
+      return;
+    }
+    try {
+      fileIo.unlinkSync(p);
+    } catch (e) {
+      // ignore
+    }
   }
 }
 

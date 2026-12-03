@@ -85,6 +85,23 @@ export class HttpClient {
     return body.indexOf('统一身份认证平台') >= 0 || body.indexOf('/authserver/login') >= 0;
   }
 
+  /**
+   * 是不是金智的**查询类**接口。
+   *
+   * 命名特征：`/jwglxt/` 下带 `_cx`（cx = 查询）、`cxXs` / `cxDg`（查询学生 / 查询单个）或 `doType=query`。
+   * 这类接口正常**必定**返回 JSON，一旦返回空就只能是"没通过认证"。
+   *
+   * ⚠ 一定要有这么窄的口径：教务也有大量提交类接口（保存/删除/登出）本来就可能返回空，
+   *   一律按空判失效会把正常的写操作误判成掉线，反而触发多余的重登。
+   */
+  static looksLikeJwQuery(url: string): boolean {
+    if (url.indexOf('/jwglxt/') < 0) {
+      return false;
+    }
+    return url.indexOf('_cx') >= 0 || url.indexOf('cxXs') >= 0 || url.indexOf('cxDg') >= 0
+      || url.indexOf('doType=query') >= 0;
+  }
+
   /** 标记会话已过期（广播给界面显示重登入口），同一过期周期只记一次日志 */
   static markSessionExpired(url: string): void {
     // ★ 先置 AppState 再广播：`@StorageProp` 的 `@Watch` 在 setOrCreate 里是**同步**回调，
@@ -354,6 +371,29 @@ export class HttpClient {
             detail: '响应为统一身份认证登录页：教务会话已过期，需重新登录'
           });
         throw new SessionExpiredError('登录已过期，请重新登录');
+      }
+      // ★ 会话失效的**第二种形态**：教务查询接口返回 200 + **空 body**。
+      //
+      //   金智对未认证的 POST 查询有时既不给 302、也不给登录页，只回一个空串。
+      //   上层 `JSON.parse('')` 抛 `SyntaxError: Unexpected Text in JSON: Invalid Token`，
+      //   被当成"解析异常"回退缓存 —— 于是**永远不会触发重登**，用户看到的是"数据一直是旧的"。
+      //
+      //   2026-11-28 真机实证（2.10.56，导出日志）：课表/考试/成绩/等级考/通知 5 个 POST
+      //   同时返回空 body，而 GET 页面照常 200（公开页），探活因此误判"通过"，
+      //   CASTGC / 账号密码两档恢复从未执行。
+      //
+      //   判定收窄到「教务域 + POST + 查询类 URL」，避免误伤本就不返回内容的提交/登出接口。
+      if (response.responseCode === 200 && text.trim().length === 0
+        && method === http.RequestMethod.POST && HttpClient.isJwHost(url)
+        && HttpClient.looksLikeJwQuery(url)) {
+        HttpClient.markSessionExpired(url);
+        LogStore.logNet(T('网络'), '请求', '会话失效',
+          {
+            method: HttpClient.methodName(method), url: url, status: `${response.responseCode}`,
+            cost: `${cost}ms`, body: text,
+            detail: '教务查询接口返回空响应：子系统会话已失效（CASTGC 可能仍有效），需重新换票'
+          });
+        throw new SessionExpiredError('教务接口返回空响应：会话已失效');
       }
       // 日志调试：对齐开发者工具网络面板——URL / Method / 状态 / 请求头 / 响应头 / 耗时 / 响应片段
       const reqHeaders: Record<string, string> = HttpClient.buildHeader(extraHeader, url);

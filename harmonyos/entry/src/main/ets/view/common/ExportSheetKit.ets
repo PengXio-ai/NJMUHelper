@@ -15,6 +15,7 @@
 import { T } from '../../common/I18n';
 import { AppearanceStore } from '../../common/AppearanceStore';
 import { GlassMaterial } from '../../common/GlassMaterial';
+import { SensitiveText } from '../../common/PrivacyShield';
 
 /** 复选框：选中 = 主题色实底 + 对勾（不用字符 ✓，避免字体缺字变成豆腐块） */
 @Component
@@ -53,6 +54,8 @@ export struct ExportCheckRow {
   @StorageProp('fontWeightMode') fwMode: string = 'follow';
   @StorageProp('fontWeightValue') fwValue: number = 400;
   @StorageProp('grayTick') grayTick: number = 0;
+  /** 「隐藏敏感数字」开关版本号：分数 trailing 的马赛克跟随它刷新 */
+  @StorageProp('privacyRev') privacyRev: number = 0;
   @Prop title: string = '';
   @Prop desc: string = '';
   /** 右侧辅助文本（成绩页显示分数，学业页留空）。统一中性色： |
@@ -94,6 +97,7 @@ export struct ExportCheckRow {
           Text(this.trailing)
             .fontSize(14)
             .fontColor($r('app.color.text_secondary'))
+            .blur(SensitiveText.blurOf(this.privacyRev))
             .maxLines(1)
             .margin({ left: 10, right: 10 })
         }

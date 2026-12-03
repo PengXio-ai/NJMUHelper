@@ -4,28 +4,29 @@
  * 所有会改变"该提醒什么"的事件都走这里：
  *  - 应用进入前台 / 后台
  *  - 后台任务唤醒
- *  - 用户改设置（开关、提前分钟、收起延迟）
- *  - 课表同步成功、作息变更
- *
- * 幂等设计：重复调用不会产生重复提醒（ReminderGateway 内部对账），
- * 但仍有 60s 节流，避免"前台反复切换"造成频繁的系统调用。
- */
-import { workScheduler } from '@kit.BackgroundTasksKit';
-import { BusinessError } from '@kit.BasicServicesKit';
-import { LogStore } from './LogStore';
-import { BUNDLE_NAME } from './AppIdentity';
-import { DataStore } from './DataStore';
-import { NotifySettings } from './NotifySettings';
-import { CoursePlan } from './CoursePlan';
-import { ReminderGateway } from './ReminderGateway';
-import { LiveViewGateway } from './LiveViewGateway';
-import { JwApi } from '../api/JwApi';
-import { AppState } from './AppState';
-import { ScheduleConfig } from './ScheduleConfig';
-import { DateUtil } from './DateUtil';
-import { TermBase } from './TermBase';
+   *  - 用户改设置（开关、提前分钟、收起延迟）
+   *  - 课表同步成功、作息变更
+   *
+   * 幂等设计：重复调用不会产生重复提醒（ReminderGateway 内部对账），
+   * 但仍有 60s 节流，避免"前台反复切换"造成频繁的系统调用。
+   */
+  import { workScheduler } from '@kit.BackgroundTasksKit';
+  import { BusinessError } from '@kit.BasicServicesKit';
+  import { LogStore } from './LogStore';
+  import { BUNDLE_NAME } from './AppIdentity';
+  import { DataStore } from './DataStore';
+  import { NotifySettings } from './NotifySettings';
+  import { CoursePlan } from './CoursePlan';
+import { ReminderGateway, SyncResult } from './ReminderGateway';
+  import { CalendarReminder, CalendarSyncResult } from './CalendarReminder';
+  import { LiveViewGateway } from './LiveViewGateway';
+  import { JwApi } from '../api/JwApi';
+  import { AppState } from './AppState';
+  import { ScheduleConfig } from './ScheduleConfig';
+  import { DateUtil } from './DateUtil';
+  import { TermBase } from './TermBase';
 import { Occurrence } from '../model/NotifyModels';
-import { CourseItem, TermInfo } from '../model/Models';
+import { CourseItem, ExamItem, TermInfo } from '../model/Models';
 
 /** 后台任务 workId（固定，便于 stopWork） */
 const WORK_ID: number = 20261021;
@@ -52,19 +53,91 @@ const THROTTLE_MS: number = 60 * 1000;
 /** startWork 重复注册的错误码（任务已存在，属正常） */
 const ERR_ALREADY_ADDED: number = 9700005;
 
+/**
+ * 重排结果（供设置页显示真实条数与失败原因）
+ *
+ * ⚠ 必须声明在 class **外面**：ArkTS 不允许 `export interface` 出现在 class 体内，
+ *   否则该 class 会被当成 namespace 使用而报 "only refers to a type"。
+ */
+export interface RescheduleResult {
+  /** 本次是否真的执行了对账（被节流/总开关关闭时为 false） */
+  ran: boolean;
+  /** 计划是否算得出来（数据未就绪为 false） */
+  planReady: boolean;
+  /** 窗口内还没结束的课数（不是"要排几条"—— 只排下一条，见 ReminderGateway.KEEP） */
+  planned: number;
+  /** 新发布 */
+  published: number;
+  /**
+   * 因"提醒时刻已过"未排的节数。
+   *
+   * ⚠ 必须有这个字段：`published === 0 && total === 0` 有两种完全不同的解释——
+   *   「今天的课都上完了，正常跳过」与「系统不接受排程，真排不上」。
+   *   少了它，界面只能一律报后者，用户在晚上打开设置页就被吓一跳。
+   */
+  skipped: number;
+  /** 系统内实际存在的本模块提醒条数（-1 = 未知） */
+  total: number;
+  /** 总开关关闭 */
+  masterOff: boolean;
+  /** 读不到已发布列表 */
+  unreadable: boolean;
+  /** 撞到系统上限 */
+  limitHit: boolean;
+  /** 发布失败条数 */
+  failed: number;
+  /** 最近一条失败的系统错误码（0 = 无失败；1700001 通知被关，1700002 超限） */
+  lastErrCode: number;
+  /**
+   * 系统里属于本应用的提醒**总数**（不按 groupId 过滤；-1 = 读取失败）。
+   *
+   * 与 `total` 并列才有诊断价值：真机上出现过 `total=0` 却抛 1700002，
+   * 说明配额被「读不出 groupId 的旧提醒」占着，此时 `all` 会明显大于 `total`。
+   */
+  totalAll: number;
+  /** 课前提醒开关关闭 */
+  classOff: boolean;
+  /**
+   * 下一条提醒的触发时间文案（'' = 没有可排的课）。
+   *
+   * 只留 1 条之后，界面必须能一眼核对"排的是哪一条"——
+   * 光说「已排程 1 条」既不能确认排对了，出错时也无从发现。
+   */
+  nextText: string;
+  /** 下一条提醒的触发时刻（epoch 毫秒；0 = 没有可排的课），供"响过即补排"判断 */
+  nextAt: number;
+  /** 窗口内可排的节数（可能大于上限，超出的如实报"排不上"；见 ReminderGateway.wanted） */
+  wanted: number;
+  /**
+   * 本轮实际生效的提醒通道：'proxy'（系统代理提醒）/ 'calendar'（系统日历）。
+   *
+   * 界面必须知道走的是哪条：同样是"已排程 8 条"，一条是"系统到点弹代理提醒"，
+   * 另一条是"课程已写进你的系统日历"，用户对这两件事的预期完全不同
+   * （后者会真的出现在日历应用里，需要能一眼看出并知道怎么去掉）。
+   */
+  channel: string;
+  /** 日历通道缺权限（调用方引导用户去授权；代理通道恒 false） */
+  needCalAuth: boolean;
+}
+
 export class NotifyScheduler {
   private static lastRunAt: number = 0;
   private static running: boolean = false;
   /** 重入时挂起的请求（跑完当前轮后补跑一次，不丢弃） */
   private static pending: string = '';
   /** 这些原因不受 60s 节流限制（用户改设置/学期就绪/手动） */
-  private static readonly FORCE: string[] = ['settings', 'term-ready', 'manual', 'retry'];
+  private static readonly FORCE: string[] = ['settings', 'term-ready', 'manual', 'retry', 'roll'];
   private static foreground: boolean = false;
   /** 前台心跳（每分钟检查一次实况窗窗口） */
   private static tickTimer: number = -1;
   /** "数据未就绪"时的补排次数与定时器（冷启动早期课表/学期还没进内存） */
   private static retryCount: number = 0;
   private static retryTimer: number = -1;
+  /**
+   * 当前系统里那一条提醒的触发时刻（epoch 毫秒；0 = 没有）。
+   * 只用于 tick 里的整数比较 —— 每分钟去读一次系统列表会白打一次 IPC。
+   */
+  private static lastNextAt: number = 0;
 
   /** 前台/后台切换（EntryAbility 调用） */
   static markForeground(on: boolean): void {
@@ -96,19 +169,53 @@ export class NotifyScheduler {
     }
   }
 
-  /** 每分钟 tick：只驱动实况窗状态机（轻量，不重排提醒） */
+  /** 每分钟 tick：驱动实况窗状态机；顺手把"已响过的提醒"清掉补排 */
   static async onTick(): Promise<void> {
     await LiveViewGateway.runPendingStop();
-    // 实况窗关闭时整条链路无需运行（每分钟省掉一次课表展开）
+    // ① 已响过的那条要从系统里清掉，并把窗口内剩下的课补排上。
+    //    不清的话 revoked 统计会一直含它，且"已排程 N 条"里混着过期条目；
+    //    不补排则一旦应用长时间不开，排在后面的课响完就再也不会有人接手。
+    await NotifyScheduler.rollIfFired();
+    // ② 实况窗关闭时后面的链路无需运行（每分钟省掉一次课表展开）
     if (!NotifySettings.master() || !NotifySettings.liveView()) {
       return;
     }
-    // tick 只关心"今天这一节"，用 1 天窗口代替默认 3~7 天
+    // tick 只关心"今天这一节"，用 1 天窗口（提醒侧用的是 PLAN_DAYS 的完整窗口）
     const list: Occurrence[] | null = NotifyScheduler.buildPlan(1);
     if (list === null) {
       return; // 未就绪：不改动现有实况窗
     }
-    await LiveViewGateway.syncForNow(list, new Date());
+    await LiveViewGateway.syncForNow(list, NotifyScheduler.buildExamList(), new Date());
+  }
+
+  /**
+   * 最近一条提醒已过点 → 重排一次（把过期的撤掉、把后面的补上）。
+   *
+   * 为什么不能省：提醒是"排满两周"的，但用户可能整周不开应用。
+   * 排在最前面的那些响完就过期了，若没人补排，窗口尾部会逐渐变空。
+   * 判据用内存里的 `lastNextAt`，每分钟只做一次整数比较，只有真过点才打 IPC。
+   */
+  private static async rollIfFired(): Promise<void> {
+    if (!NotifySettings.master() || !NotifySettings.classReminder()) {
+      return;
+    }
+    // 日历通道是"窗口内的课一次全写进日历"，不存在"响过就没了"的问题
+    // ⇒ 不需要滚动补排，也就省掉这每分钟一次的 IPC
+    if (NotifySettings.effectiveChannel() === NotifySettings.CH_CALENDAR) {
+      return;
+    }
+    if (NotifyScheduler.lastNextAt <= 0) {
+      return; // 当前没有待响的提醒：无课，或数据未就绪（下一轮重排会重新填）
+    }
+    // 留 60s 余量：系统触发提醒本身有几秒抖动，别在 07:29:59 就把它撤掉
+    if (Date.now() < NotifyScheduler.lastNextAt + 60 * 1000) {
+      return;
+    }
+    const r: RescheduleResult = await NotifyScheduler.rescheduleAll('roll');
+    if (r.ran) {
+      LogStore.log('提醒', '滚动', r.nextAt > 0 ? '已补排' : '窗口内已无课',
+        r.nextText.length > 0 ? r.nextText : '—');
+    }
   }
 
   /**
@@ -145,36 +252,64 @@ export class NotifyScheduler {
     LogStore.log('提醒', '挂起', '完成', reason);
   }
 
-  /** 重排全部（提醒 + 实况窗 + 后台任务）。幂等、带节流 */
-  static async rescheduleAll(reason: string): Promise<void> {
+  /**
+   * 重排全部（提醒 + 实况窗 + 后台任务）。幂等、带节流。
+   *
+   * @returns 对账结果。**必须返回真实结果**：旧实现返回 void，
+   *   设置页只能「等一会儿再读一次」，在异步发布完成前就读 ⇒ 永远显示 0 条。
+   */
+  static async rescheduleAll(reason: string): Promise<RescheduleResult> {
+    const res: RescheduleResult = {
+      ran: false, planReady: false, planned: 0, published: 0, skipped: 0, total: -1,
+      masterOff: false, unreadable: false, limitHit: false, failed: 0, lastErrCode: 0, totalAll: -1,
+      classOff: false, nextText: '', nextAt: 0, wanted: 0, channel: '', needCalAuth: false
+    };
     if (NotifyScheduler.running) {
       NotifyScheduler.pending = reason; // 不丢弃：当前轮结束后补跑
-      return;
+      return res;
     }
     const now: number = Date.now();
     if (now - NotifyScheduler.lastRunAt < THROTTLE_MS && NotifyScheduler.FORCE.indexOf(reason) < 0) {
-      return;
+      // 被节流：这时候返回"未执行"，让调用方知道不能拿 0 当真
+      return res;
     }
     NotifyScheduler.running = true;
     NotifyScheduler.lastRunAt = now;
+    res.ran = true;
     try {
       if (!NotifySettings.master()) {
         await ReminderGateway.cancelAllOurs();
+        await CalendarReminder.cancelAll();
         await LiveViewGateway.stopAll();
-        // ⚠ 总开关关闭**不等于**要摘掉后台任务：任务现在承载两件事，
-        //   「拉数据发通知」（跟随通知开关）与「保持登录态」（独立开关 autoRenew）。
-        //   无条件 cancel 会让关推送的用户永久失去续期 —— 那正是本次要修的缺陷。
+        // ⚠ 总开关关闭**不等于**要摘掉后台任务：任务现在承载两件事 ——
+        //   「拉数据发通知」（跟随通知总开关）与「保持登录态」（独立开关 autoRenew）。
+        //   无条件 cancel 会让关推送的用户永久失去续期（本次要修的缺陷）。
         if (NotifySettings.autoRenew()) {
           await NotifyScheduler.ensureBackgroundWork();
         } else {
           await NotifyScheduler.cancelBackgroundWork();
         }
+        res.masterOff = true;
+        // ⚠ 必须给出真实值，不能留 -1：撤销后系统里通常就是 0 条。
+        //   留 -1 会让设置页走"未知（读取失败）"分支，用户关掉总开关后仍看到旧的 N 条，
+        //   还被标成红色失败态 —— 明明是正常关闭，却像坏了。
+        //   这里真读一次而不是写死 0：撤销可能部分失败，写死等于撒谎。
+        try {
+          res.total = await ReminderGateway.count();
+        } catch (e) {
+          res.total = 0;
+        }
         LogStore.log('提醒', '重排', '跳过（总开关关闭）', reason);
-        return;
+        return res;
       }
       // 先算计划，但"关闭"分支不依赖计划：数据未就绪时关开关也必须立即撤销，
       // 否则用户关掉课前提醒后旧提醒还在（曾表现为"点了没反应"）
       const list: Occurrence[] | null = NotifyScheduler.buildPlan();
+      res.planReady = list !== null;
+      // ⚠ 这里的 planned 是"窗口内总节数"，只作兜底；sync 之后会被覆盖成
+      //   "还没结束的节数"（见 ReminderGateway.sync）。界面用后者才有意义 ——
+      //   否则晚上打开会一直显示"有 N 节待提醒"，而它们其实都上完了。
+      res.planned = list === null ? 0 : list.length;
       if (list === null) {
         // 冷启动时 Index 还没把 profile/学期/课表放进内存，本轮算不出计划。
         // 之前直接跳过后就不再重试，导致"打开应用但一条提醒都没排上"（19:51 日志）。
@@ -185,15 +320,22 @@ export class NotifyScheduler {
       if (NotifySettings.classReminder()) {
         if (list === null) {
           LogStore.log('提醒', '重排', '跳过提醒（数据未就绪）', reason);
+          // 数据未就绪时也读一次当前条数：界面至少能显示"系统里还剩几条"，而不是 0
+          res.total = await ReminderGateway.count();
+          res.channel = NotifySettings.effectiveChannel();
         } else {
-          await ReminderGateway.sync(list);
+          await NotifyScheduler.syncReminders(list, res);
         }
       } else {
         await ReminderGateway.cancelAllOurs();
+        await CalendarReminder.cancelAll();
+        res.classOff = true;
+        res.total = 0;
+        res.channel = NotifySettings.effectiveChannel();
       }
       if (NotifySettings.liveView()) {
         if (list !== null) {
-          await LiveViewGateway.syncForNow(list, new Date());
+          await LiveViewGateway.syncForNow(list, NotifyScheduler.buildExamList(), new Date());
         }
       } else {
         LiveViewGateway.markPendingStop();
@@ -204,10 +346,16 @@ export class NotifyScheduler {
       } else {
         await NotifyScheduler.cancelBackgroundWork();
       }
+      // ⚠ 模板字符串里不能再嵌三元（报 "':' expected"，本项目实测踩过）：先算成变量
+      const chText: string = res.channel === NotifySettings.CH_CALENDAR ? '日历' : '代理';
       LogStore.log('提醒', '重排', '完成',
-        `${reason} 计划${list === null ? '未就绪' : list.length + '节'}`);
+        `${reason} 通道${chText} `
+          + `待提醒${res.planned} 下一条${res.nextText.length > 0 ? res.nextText : '无'} `
+          + `新增${res.published} 跳过${res.skipped} 实存${res.total}条`);
+      return res;
     } catch (e) {
       LogStore.log('提醒', '重排', '失败', LogStore.errorOf(e as Object));
+      return res;
     } finally {
       NotifyScheduler.running = false;
       const next: string = NotifyScheduler.pending;
@@ -223,7 +371,74 @@ export class NotifyScheduler {
   }
 
   /**
-   * 生成未来的上课计划。
+   * 把计划写进"当前生效的通道"。
+   *
+   * 通道选择见 `NotifySettings.effectiveChannel()`：代理提醒（系统托管，体验最好）
+   * 优先；被管控时自动降级到系统日历，并把结论记下来，后续不再做注定失败的尝试。
+   */
+  private static async syncReminders(list: Occurrence[], res: RescheduleResult): Promise<void> {
+    if (NotifySettings.effectiveChannel() === NotifySettings.CH_CALENDAR) {
+      await NotifyScheduler.syncByCalendar(list, res);
+      return;
+    }
+    const r: SyncResult = await ReminderGateway.sync(list);
+    // 代理提醒被管控的判定：系统里**0 条**、**一条都没发出去**、却撞了"超限"。
+    // 官方文档原文：普通应用没有代理提醒权益时，数量上限被视为 0。
+    // 这不是"名额被历史提醒占满"，点多少次"重建"都没用 ⇒ 直接换通道。
+    const blocked: boolean = r.limitHit && r.published === 0 && r.total === 0;
+    if (blocked && NotifySettings.channel() === NotifySettings.CH_AUTO) {
+      NotifySettings.setChannelFixed(NotifySettings.CH_CALENDAR);
+      LogStore.log('提醒', '通道', '代理提醒被管控，改用系统日历', `err=${r.lastErrCode}`);
+      await NotifyScheduler.syncByCalendar(list, res);
+      return;
+    }
+    res.planned = r.planned;
+    res.published = r.published;
+    res.skipped = r.skipped;
+    res.total = r.total;
+    res.unreadable = r.unreadable;
+    res.limitHit = r.limitHit;
+    res.lastErrCode = r.lastErrCode;
+    res.nextText = r.nextText;
+    res.nextAt = r.nextAt;
+    res.wanted = r.wanted;
+    res.failed = r.failed;
+    res.channel = NotifySettings.CH_PROXY;
+    // tick 靠这个数判断"该不该滚到下一条"，必须与系统里那一条同步更新
+    NotifyScheduler.lastNextAt = r.nextAt;
+    // 撞到上限时才去读"不分组"总数：正常情况这一个 IPC 没必要多打一次
+    res.totalAll = r.limitHit ? await ReminderGateway.countAll() : -1;
+  }
+
+  /** 日历通道对账（结果字段名不同，在这里统一映射） */
+  private static async syncByCalendar(list: Occurrence[], res: RescheduleResult): Promise<void> {
+    // 两条通道不能同时生效，否则同一节课会响两次
+    await ReminderGateway.cancelAllOurs();
+    const r: CalendarSyncResult = await CalendarReminder.sync(list);
+    res.planned = r.planned;
+    res.published = r.published;
+    res.skipped = r.skipped;
+    res.total = r.total;
+    res.unreadable = r.unavailable && !r.needAuth;
+    res.limitHit = false;
+    res.lastErrCode = r.lastErrCode;
+    res.nextText = r.nextText;
+    res.nextAt = r.nextAt;
+    res.wanted = r.wanted;
+    res.failed = r.failed;
+    res.needCalAuth = r.needAuth;
+    res.channel = NotifySettings.CH_CALENDAR;
+    NotifyScheduler.lastNextAt = r.nextAt;
+  }
+
+  /**
+   * 生成未来的上课计划（按时间升序的完整列表）。
+   *
+   * ⚠ 这里返回的是**整段窗口**，不是"要排几条"：
+   *   `ReminderGateway.sync()` 只会从中挑出下一条发布，其余用于判断"还有没有课"。
+   *   窗口固定 14 天（`NotifySettings.PLAN_DAYS`），必须够长才能跨过国庆/寒假这类空档，
+   *   否则空档期里算不出下一条课，会把提醒全撤销掉。
+   *
    * 假期/学期外返回空数组（进而撤销全部提醒，避免假期乱弹）。
    */
   static buildPlan(daysOverride: number = 0): Occurrence[] | null {
@@ -247,11 +462,34 @@ export class NotifyScheduler {
       }
       const cfg: ScheduleConfig = ScheduleConfig.load();
       const lead: number = NotifySettings.leadMinutes();
-      const days: number = daysOverride > 0 ? daysOverride : NotifySettings.horizonDays();
+      const days: number = daysOverride > 0 ? daysOverride : NotifySettings.PLAN_DAYS;
       return CoursePlan.expand(courses, term, cfg, new Date(), days, lead);
     } catch (e) {
       LogStore.log('提醒', '生成计划', '失败', LogStore.errorOf(e as Object));
       return null;
+    }
+  }
+
+  /**
+   * 取当前学期的考试列表（实况窗用）。
+   *
+   * 与 `buildPlan()` 的区别：这里**从不返回 null**。考试是可有可无的附加场景，
+   * 拿不到就当「今天没考试」，不能因为考试缓存缺失把已经建好的课程卡也一起判成"未就绪"。
+   * 时间解析交给 `LiveViewPlan.parseTimeRange()`，解析不出来的单条在那边被跳过。
+   */
+  static buildExamList(): ExamItem[] {
+    try {
+      if (AppState.profile === null || AppState.profile === undefined) {
+        return [];
+      }
+      const term: TermInfo | null = NotifyScheduler.resolveTerm();
+      if (term === null) {
+        return [];
+      }
+      return JwApi.loadCachedExams(term.id);
+    } catch (e) {
+      LogStore.log('提醒', '读取考试', '失败', LogStore.errorOf(e as Object));
+      return [];
     }
   }
 

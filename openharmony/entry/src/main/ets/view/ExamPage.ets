@@ -86,7 +86,7 @@ struct ExamReminderDialog {
   };
 
   private readonly options: string[] = ['0', '30', '60', '1440', '2880'];
-  private readonly labels: string[] = [T('不提醒'), '提前30分', T('提前1小时'), T('提前1天'), T('提前2天')];
+  private readonly labels: string[] = [T('不提醒'), T('提前 30 分钟'), T('提前1小时'), T('提前1天'), T('提前2天')];
 
   aboutToAppear(): void {
     // 默认选中上次使用的提醒时长

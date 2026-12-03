@@ -1,6 +1,6 @@
 /**
- * 快捷选课（BETA）—— 移植自参考项目 zhengfang-apk 的正方选课/抢课模块。
- * 入口：「我的」→ 学业情况下方「快捷选课」；每次进入弹出 BETA 提示。
+ * 快捷选课 —— 移植自参考项目 zhengfang-apk 的正方选课/抢课模块。
+ * 入口：「我的」→ 学业情况下方「快捷选课」；每次进入弹出功能说明提示。
  *
  * 能力（对齐参考项目）：
  *  - 选课轮次上下文读取（正方 V9 兼容 xkkz_xh / xkkz_id）
@@ -129,7 +129,7 @@ export struct QuickSelectPage {
   private runQueue: GrabTarget[] = [];
 
   aboutToAppear(): void {
-    this.showBetaTip();
+    this.showUsageNotice();
     this.queue = SelectApi.loadQueue();
     const p: GrabPolicy = SelectApi.loadPolicy();
     this.intervalSec = p.intervalSec;
@@ -145,14 +145,17 @@ export struct QuickSelectPage {
     this.cancelled = true;
   }
 
-  /** 每次进入都提示 BETA */
-  private showBetaTip(): void {
+  /**
+   * 每次进入提示功能说明。
+   * ⚠ 文案只能是「功能边界说明」（接口移植自正方、需学校开放轮次、字段可能有差异），
+   *   不得出现任何版本状态词 —— 上架审核把这类词当"未完成的产品"，会直接驳回。
+   */
+  private showUsageNotice(): void {
     this.getUIContext().getPromptAction().showDialog({
-      title: 'BETA 功能',
-      message: '「快捷选课」为 BETA 功能：选课/退选/抢课接口按正方教务系统移植，'
-        + '需学校开放选课轮次方可使用，且不同版本字段可能存在差异，请谨慎操作。',
+      title: T('功能说明'),
+      message: T('「快捷选课」的选课/退选/抢课接口按正方教务系统移植，需学校开放选课轮次方可使用，且不同版本字段可能存在差异，请谨慎操作。'),
       buttons: [
-        { text: '我知道了', color: Theme.colorOf(this.themeColor) }
+        { text: T('我知道了'), color: Theme.colorOf(this.themeColor) }
       ]
     }).then(() => {
       // 仅提示
@@ -930,7 +933,7 @@ export struct QuickSelectPage {
               .width('100%')
               .height(this.getUIContext().px2vp(this.topInsetPx) + 72)
 
-            // 状态 + BETA 说明
+            // 状态说明
             // MaterialCard 承载：材质层是卡片内部底层、与卡片同尺寸同圆角，材质生效时卡片底色/磨砂/亮边/阴影让出；
             // 原 16vp 内边距走 cardPadding、18vp 圆角走 cardRadius、左对齐走 cardAlignItems
             MaterialCard({
@@ -945,17 +948,10 @@ export struct QuickSelectPage {
             }) {
             Column() {
               Row() {
-                Text('BETA')
-                  .fontSize(11)
-                  .fontColor(Color.White)
-                  .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-                  .backgroundColor($r('app.color.accent_orange'))
-                  .borderRadius(8)
                 Text(T('快捷选课'))
                   .fontSize(15)
                   .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
                   .fontColor($r('app.color.text_primary'))
-                  .margin({ left: 8 })
               }
               .width('100%')
               Text(this.ctxInfo)
@@ -1779,7 +1775,7 @@ export struct QuickSelectPage {
 
         PageHeader({
           title: T('快捷选课'),
-          subtitle: T('BETA · 移植自 zhengfang-apk'),
+          subtitle: T('移植自 zhengfang-apk'),
           onBack: () => {
             AppState.stack.pop();
           }

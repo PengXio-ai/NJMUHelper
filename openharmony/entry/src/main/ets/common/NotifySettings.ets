@@ -11,12 +11,31 @@ import { DataStore } from './DataStore';
 import { T } from './I18n';
 
 export class NotifySettings {
-  /** 提前提醒分钟数候选 */
+  /** 提前提醒分钟数候选（用户还可自定义，见 LEAD_MIN ~ LEAD_MAX） */
   static readonly LEAD_OPTIONS: number[] = [10, 15, 30, 60];
   /** 实况窗收起延迟候选（分钟） */
   static readonly GRACE_OPTIONS: number[] = [5, 10, 15];
-  /** 滚动窗口天数候选 */
-  static readonly HORIZON_OPTIONS: number[] = [1, 3, 7];
+  /** 考试实况窗提前量候选（分钟）：别给 24h —— aliveTime 上限 28800 秒，卡会在夜里自己消失 */
+  static readonly EXAM_LEAD_OPTIONS: number[] = [60, 120, 240];
+
+  /**
+   * 计划**搜索**窗口天数（固定 14，不再让用户选）。
+   *
+   * 与"按天建提醒"无关：系统里始终只维护**下一条**课的提醒，这个窗口只用来
+   * 「往后找最近的一节课在哪天」。必须够长，否则国庆/寒假这类 7~9 天的空档里
+   * 会算不出下一条课，把提醒全撤销掉。
+   */
+  static readonly PLAN_DAYS: number = 14;
+
+  /**
+   * 自定义提前量的合法区间（含端点）。
+   * 上限 180 不是随便定的：`aliveTime` 硬上限 8 小时，而一节大课最多约 4 小时，
+   * 提前量再大就会在课前把卡的时间轴撑爆，进度条整天停在 0%。
+   */
+  static readonly LEAD_MIN: number = 1;
+  static readonly LEAD_MAX: number = 180;
+  /** 自定义提前量非法时的回落值 */
+  static readonly LEAD_DEFAULT: number = 30;
 
   private static on(key: string, defaultOn: boolean): boolean {
     const v: string = DataStore.get(key);
@@ -35,6 +54,18 @@ export class NotifySettings {
     const n: number = Number.parseInt(raw, 10);
     if (isNaN(n) || allow.indexOf(n) < 0) {
       return def;
+    }
+    return n;
+  }
+
+  /** 归一化自定义提前量：非整数 / 越界一律回落默认值（**唯一校验入口**） */
+  static normalizeLead(v: number): number {
+    if (isNaN(v) || !isFinite(v)) {
+      return NotifySettings.LEAD_DEFAULT;
+    }
+    const n: number = Math.round(v);
+    if (n < NotifySettings.LEAD_MIN || n > NotifySettings.LEAD_MAX) {
+      return NotifySettings.LEAD_DEFAULT;
     }
     return n;
   }
@@ -136,16 +167,28 @@ export class NotifySettings {
 
   // ── 参数 ──
 
-  /** 课前提前分钟（默认 30） */
+  /**
+   * 课前提前分钟（默认 30）。
+   * 现在允许自定义值（1~180），不能再走 `num()` 的白名单校验 —— 白名单会把 45 分钟判成非法并回落 30。
+   */
   static leadMinutes(): number {
-    return NotifySettings.num(DataStore.KEY_NOTIFY_LEAD, 30, NotifySettings.LEAD_OPTIONS);
+    return NotifySettings.normalizeLead(Number.parseInt(DataStore.get(DataStore.KEY_NOTIFY_LEAD), 10));
   }
 
   static setLeadMinutes(v: number): void {
-    DataStore.put(DataStore.KEY_NOTIFY_LEAD, `${v}`);
+    DataStore.put(DataStore.KEY_NOTIFY_LEAD, `${NotifySettings.normalizeLead(v)}`);
   }
 
-  /** 实况窗上课后收起延迟（默认 10 分钟） */
+  /** 考试实况窗提前量（默认 120 分钟） */
+  static examLeadMinutes(): number {
+    return NotifySettings.num(DataStore.KEY_NOTIFY_EXAM_LEAD, 120, NotifySettings.EXAM_LEAD_OPTIONS);
+  }
+
+  static setExamLeadMinutes(v: number): void {
+    DataStore.put(DataStore.KEY_NOTIFY_EXAM_LEAD, `${v}`);
+  }
+
+  /** 下课后保留实况窗的分钟数（默认 10 分钟；含义＝时间轴终点比下课晚多少） */
   static liveViewGrace(): number {
     return NotifySettings.num(DataStore.KEY_NOTIFY_GRACE, 10, NotifySettings.GRACE_OPTIONS);
   }
@@ -154,13 +197,60 @@ export class NotifySettings {
     DataStore.put(DataStore.KEY_NOTIFY_GRACE, `${v}`);
   }
 
-  /** 滚动窗口天数（默认 3） */
-  static horizonDays(): number {
-    return NotifySettings.num(DataStore.KEY_NOTIFY_HORIZON, 3, NotifySettings.HORIZON_OPTIONS);
+  // ── 提醒通道 ──
+
+  /** 自动（默认）：代理提醒能用就用，被管控就自动切系统日历 */
+  static readonly CH_AUTO: string = 'auto';
+  /** 只用系统日历（不需要任何审核，课程会出现在系统日历里） */
+  static readonly CH_CALENDAR: string = 'calendar';
+  /** 只用代理提醒（需 AGC 开通权益；受管控设备上会一条都发不出去） */
+  static readonly CH_PROXY: string = 'proxy';
+
+  /** 用户选的通道（'auto' / 'calendar' / 'proxy'） */
+  static channel(): string {
+    const v: string = DataStore.get(DataStore.KEY_NOTIFY_CHANNEL);
+    if (v === NotifySettings.CH_CALENDAR || v === NotifySettings.CH_PROXY) {
+      return v;
+    }
+    return NotifySettings.CH_AUTO;
   }
 
-  static setHorizonDays(v: number): void {
-    DataStore.put(DataStore.KEY_NOTIFY_HORIZON, `${v}`);
+  static setChannel(v: string): void {
+    const ok: string = v === NotifySettings.CH_CALENDAR || v === NotifySettings.CH_PROXY
+      ? v : NotifySettings.CH_AUTO;
+    DataStore.put(DataStore.KEY_NOTIFY_CHANNEL, ok);
+    // 用户手动换了通道 ⇒ 之前自动探测的结论作废，重新探测
+    DataStore.remove(DataStore.KEY_NOTIFY_CHANNEL_FIXED);
+  }
+
+  /** auto 模式下探测出来的实际通道（'' = 还没探测） */
+  static channelFixed(): string {
+    const v: string = DataStore.get(DataStore.KEY_NOTIFY_CHANNEL_FIXED);
+    if (v === NotifySettings.CH_CALENDAR || v === NotifySettings.CH_PROXY) {
+      return v;
+    }
+    return '';
+  }
+
+  static setChannelFixed(v: string): void {
+    if (v === NotifySettings.CH_CALENDAR || v === NotifySettings.CH_PROXY) {
+      DataStore.put(DataStore.KEY_NOTIFY_CHANNEL_FIXED, v);
+    } else {
+      DataStore.remove(DataStore.KEY_NOTIFY_CHANNEL_FIXED);
+    }
+  }
+
+  /** 当前实际生效的通道：'calendar' 或 'proxy'（auto 且未探测时按 proxy 试一次） */
+  static effectiveChannel(): string {
+    const mode: string = NotifySettings.channel();
+    if (mode === NotifySettings.CH_CALENDAR) {
+      return NotifySettings.CH_CALENDAR;
+    }
+    if (mode === NotifySettings.CH_PROXY) {
+      return NotifySettings.CH_PROXY;
+    }
+    const fixed: string = NotifySettings.channelFixed();
+    return fixed.length > 0 ? fixed : NotifySettings.CH_PROXY;
   }
 
   /** 是否有任一"需要排程"的能力开启（总开关 + 至少一项） */
@@ -196,6 +286,6 @@ export class NotifySettings {
     if (NotifySettings.bgRefresh()) {
       n++;
     }
-    return n > 0 ? `已开启 ${n} 项` : '已开启（未选具体项）';
+    return n > 0 ? T('已开启 {0} 项', n) : T('已开启（未选具体项）');
   }
 }

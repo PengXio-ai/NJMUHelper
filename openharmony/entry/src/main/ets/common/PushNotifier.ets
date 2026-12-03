@@ -14,11 +14,22 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { LogStore } from './LogStore';
 import { BUNDLE_NAME } from './AppIdentity';
-import { NotifyPayload } from '../model/NotifyModels';
+import { NotifyPayload, NotifyLevel } from '../model/NotifyModels';
 
 export class PushNotifier {
   /** 通知槽类型：服务信息（课程/成绩这类"通知型"消息） */
   static readonly SLOT_SERVICE: notificationManager.SlotType = notificationManager.SlotType.SERVICE_INFORMATION;
+  /**
+   * 静默槽：内容资讯 = LEVEL_MIN（只有通知中心图标，无横幅、无铃声）。
+   *
+   * 为什么要单独一个槽：本 SDK 的 `addSlot` 只接受 `SlotType`，**不能自定义 SlotLevel**，
+   * 所以"降低打扰"唯一可控的手段就是**换槽**。SlotType → SlotLevel 是固定映射：
+   *   SERVICE_INFORMATION = LEVEL_HIGH（横幅 + 响铃）
+   *   CONTENT_INFORMATION = LEVEL_MIN（无声无横幅，只在通知中心）
+   * 改前所有通知（含"上课中"常驻卡片、实况窗降级、刷新状态）全走 SERVICE_INFORMATION，
+   * 等于每条都弹横幅响铃 —— 一上午四节课就弹四次，这正是"无效打扰"的来源。
+   */
+  static readonly SLOT_SILENT: notificationManager.SlotType = notificationManager.SlotType.CONTENT_INFORMATION;
   /** 通知 id 分配段：避免与代理提醒的 notificationId 冲突 */
   static readonly ID_BASE_SCORE: number = 1001;
   static readonly ID_BASE_NOTICE: number = 1101;
@@ -27,6 +38,12 @@ export class PushNotifier {
   static readonly ID_BASE_CLASS_ONGOING: number = 1401;
 
   private static slotReady: boolean = false;
+  private static silentSlotReady: boolean = false;
+
+  /** 等级 → 槽类型（见 NotifyPayload.level 的映射说明） */
+  static slotOf(level: NotifyLevel | undefined): notificationManager.SlotType {
+    return level === NotifyLevel.SILENT ? PushNotifier.SLOT_SILENT : PushNotifier.SLOT_SERVICE;
+  }
 
   /** 创建通知槽（幂等；失败不阻断，publish 会回落默认槽） */
   static async ensureSlot(): Promise<void> {
@@ -36,12 +53,32 @@ export class PushNotifier {
     try {
       // ⚠ 本 SDK 的 `addSlot` 只接受 `SlotType`，没有 `{ type, name, description, level }` 那个重载
       //   （写成对象字面量会编译失败：Argument of type '{...}' is not assignable to parameter of type 'SlotType'）。
-      //   因此**通知渠道的级别/颜色由系统决定，应用改不了** —— 想让它更醒目只能在应用内做
-      //   （通知中心列表、提醒设置页，见 NoticeCenterPage / NotifySettingsPage），这里保持建槽即可。
+      //   因此**通知渠道的级别由 SlotType 固定决定，应用改不了** —— 想降打扰就换槽（SILENT 槽见下）。
       await notificationManager.addSlot(PushNotifier.SLOT_SERVICE);
       PushNotifier.slotReady = true;
     } catch (e) {
       LogStore.log('通知', '建槽', '失败', LogStore.errorOf(e as Object));
+    }
+  }
+
+  /** 创建静默槽（只在真的要用时建，避免给从不用静默通知的用户平添一个渠道）
+   *
+   * @returns 槽是否可用。**失败必须让调用方知道**：静默槽建不出来时若仍按
+   *          `CONTENT_INFORMATION` 发，部分设备会把通知投进一个不存在的渠道而静默丢弃
+   *          —— 用户那边就是"这条提醒压根没来"，比"响了一声"严重得多。
+   *          所以失败返回 false，由 `push()` 回落到服务槽（宁可响一次，不可漏一条）。
+   */
+  static async ensureSilentSlot(): Promise<boolean> {
+    if (PushNotifier.silentSlotReady) {
+      return true;
+    }
+    try {
+      await notificationManager.addSlot(PushNotifier.SLOT_SILENT);
+      PushNotifier.silentSlotReady = true;
+      return true;
+    } catch (e) {
+      LogStore.log('通知', '建静默槽', '失败（回落服务槽）', LogStore.errorOf(e as Object));
+      return false;
     }
   }
 
@@ -111,7 +148,17 @@ export class PushNotifier {
       LogStore.log('通知', '发送', '跳过（未授权）', payload.group);
       return false;
     }
-    await PushNotifier.ensureSlot();
+    // 槽必须建成功才能发：静默槽建不出来时回落服务槽，
+    // 否则通知会投进一个不存在的渠道被系统静默丢弃（用户看到的是"提醒根本没来"）。
+    let slot: notificationManager.SlotType = PushNotifier.slotOf(payload.level);
+    if (slot === PushNotifier.SLOT_SILENT) {
+      const ok: boolean = await PushNotifier.ensureSilentSlot();
+      if (!ok) {
+        slot = PushNotifier.SLOT_SERVICE;
+      }
+    } else {
+      await PushNotifier.ensureSlot();
+    }
     try {
       const agent: WantAgent | undefined = await PushNotifier.clickAgent(payload.open);
       // 长文案用「长文本」样式：合并多条（等 N 项）时默认两行会被截断
@@ -134,7 +181,7 @@ export class PushNotifier {
       }
       const req: notificationManager.NotificationRequest = {
         id: payload.id,
-        notificationSlotType: PushNotifier.SLOT_SERVICE,
+        notificationSlotType: slot,
         content: content,
         // 同一 id 的重复推送（如常驻的「上课中」刷新）不重复响铃/震动
         isAlertOnce: true,
@@ -151,7 +198,8 @@ export class PushNotifier {
         req.autoDeletedTime = Math.max(payload.autoDeletedTime, Date.now() + 3000);
       }
       await notificationManager.publish(req);
-      LogStore.log('通知', '发送', '成功', `${payload.group}#${payload.id} ${payload.title}`);
+      LogStore.log('通知', '发送', '成功',
+        `${payload.group}#${payload.id} [${payload.level ?? NotifyLevel.NORMAL}] ${payload.title}`);
       return true;
     } catch (e) {
       const err: BusinessError = e as BusinessError;
@@ -162,7 +210,7 @@ export class PushNotifier {
 
   /** 合并发送：同一事件多条时只发一条，避免刷屏（>max 折叠为"等 N 项"） */
   static async pushMerged(baseId: number, group: string, title: string,
-    items: string[], open: string, max: number = 5): Promise<boolean> {
+    items: string[], open: string, max: number = 5, level?: NotifyLevel): Promise<boolean> {
     if (items.length === 0) {
       return false;
     }
@@ -172,7 +220,7 @@ export class PushNotifier {
     } else {
       text = `${items.slice(0, max).join('、')} 等 ${items.length} 项`;
     }
-    return PushNotifier.push({ id: baseId, group, title, text, open });
+    return PushNotifier.push({ id: baseId, group, title, text, open, level });
   }
 
   /** 撤销某条通知 */

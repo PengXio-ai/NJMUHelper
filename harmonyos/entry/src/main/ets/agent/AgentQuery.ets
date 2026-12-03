@@ -37,6 +37,7 @@ import {
   AcademicReport, CourseItem, CreditCategory, EmptyRoomCacheBox, EmptyRoomItem, ExamItem,
   LevelExamSummary, OverallGrades, PlanProgress, ScoreItem, UserProfile
 } from '../model/Models';
+import { DataStore } from '../common/DataStore';
 import { EcardBundle, EcardTxn } from '../model/EcardModels';
 import { AgentCache } from './AgentCache';
 import { bar, fit, group, kv, numbered, pad, padLeft, pct } from './AgentFormat';
@@ -46,10 +47,16 @@ import {
 } from './AgentCalendar';
 import {
   detect, expandAbbr, IntentMatch, isWeak, normalize, INTENT_ACADEMIC, INTENT_APP_INFO, INTENT_CALENDAR,
-  INTENT_CHANGELOG, INTENT_CLOCK, INTENT_ECARD, INTENT_EMPTY_ROOM, INTENT_EXAM, INTENT_GREETING, INTENT_HELP,
+  INTENT_CHANGELOG, INTENT_CLOCK, INTENT_ECARD, INTENT_EMPTY_ROOM, INTENT_EXAM, INTENT_FREE_HALF,
+  INTENT_GREETING, INTENT_HELP,
   INTENT_LEVEL_EXAM, INTENT_NAV, INTENT_NEXT_CLASS, INTENT_PLAN, INTENT_PROFILE, INTENT_SCHOOL,
-  INTENT_SCORE, INTENT_SETTINGS, INTENT_TIMETABLE, INTENT_UNKNOWN, INTENT_UNSUPPORTED
+  INTENT_SCORE, INTENT_SETTINGS, INTENT_THANKS, INTENT_TIMETABLE, INTENT_UNKNOWN, INTENT_UNSUPPORTED
 } from './AgentIntent';
+import { followUpOf, recall, remember } from './AgentMemo';
+import {
+  AgentVerify, KIND_ACADEMIC, KIND_ECARD, KIND_EXAM, KIND_LEVEL, KIND_PLAN, KIND_ROOM, KIND_SCORE,
+  KIND_TIMETABLE
+} from './AgentVerify';
 import { KbEntry, kbFind, kbOutline, KB_CAT_APP, KB_CAT_SCHOOL } from './AgentKB';
 import { capabilityText, diagnose, DiagResult, FeatureSpot, spotOf, unsupportedOf, UnsupportedItem } from './AgentNav';
 import {
@@ -65,6 +72,16 @@ const MAX_PER_DAY: number = 6;
 const MAX_EXAMS: number = 10;
 const MAX_SCORES: number = 12;
 const MAX_ROOMS: number = 8;
+
+/**
+ * 课表类事实登记（整周 / 今天 / 下一节 / 空档 四个分支共用）。
+ *
+ * 特意抽成一个函数：这四处读的是**同一份** `KEY_COURSES`，戳也必须取同一个键，
+ * 否则「整周课表说数据旧、下一节却说数据新」这种自相矛盾迟早出现。
+ */
+function markCourses(rows: number): void {
+  AgentVerify.mark(KIND_TIMETABLE, rows, AgentCache.stampOf(DataStore.KEY_COURSES));
+}
 
 /** 分转元用的「未解析到」哨兵（与 `EcardApi.ECARD_FEN_NA` 同值，见 Constants 说明） */
 const FEN_NA: number = -2147483647;
@@ -156,8 +173,120 @@ function dayBlock(list: CourseItem[], sections: SectionTime[], weekday: number, 
   return lines;
 }
 
+/** 正午分界（节次时间的字符串比较用：HH:mm 定宽，字典序即时间序） */
+const NOON: string = '12:00';
+
+/**
+ * 某天的课占掉了哪半天：返回被占的半天名（'上午' / '下午'）。
+ *
+ * 判据用**节次作息时间**而不是"第几节"：用户改过作息（比如下午第一节课 13:30 开始）时，
+ * 按节次号硬编码 1-4 节=上午会算出错误答案。
+ */
+function busyHalves(rows: CourseItem[], sections: SectionTime[]): string[] {
+  let am: boolean = false;
+  let pm: boolean = false;
+  for (let i: number = 0; i < rows.length; i++) {
+    const c: CourseItem = rows[i];
+    if (sections.length === 0) {
+      // 没有作息表（极少数异常缓存）：退回按节次号粗判，总比答"全天没课"强
+      if (c.startSection <= 4) {
+        am = true;
+      }
+      if (c.endSection >= 5) {
+        pm = true;
+      }
+      continue;
+    }
+    const a: number = Math.max(1, Math.min(sections.length, Math.floor(c.startSection)));
+    const b: number = Math.max(a, Math.min(sections.length, Math.floor(c.endSection)));
+    if (sections[a - 1].start < NOON) {
+      am = true;
+    }
+    if (sections[b - 1].end > NOON) {
+      pm = true;
+    }
+  }
+  const out: string[] = [];
+  if (am) {
+    out.push('上午');
+  }
+  if (pm) {
+    out.push('下午');
+  }
+  return out;
+}
+
+/**
+ * 「哪天有半天没课 / 什么时候有空」—— 给**空档结论**，不倒课表。
+ *
+ * 真机日志（2026-11-28）：「下周哪天有半天没课」被当成普通课表查询，
+ * 回了整周 13 节的完整清单 —— 信息全对，但一个空档也没答。
+ * 正确做法是把"有课/没课"折叠成结论：哪几天全天没课、哪几天只有半天课。
+ */
+function answerFreeHalf(input: string, snap: TermSnapshot, now: Date): string {
+  const list: CourseItem[] | null = AgentCache.courses(snap.term);
+  markCourses(list === null ? 0 : list.length);
+  if (list === null || list.length === 0) {
+    return NO_DATA_COURSE;
+  }
+  const sections: SectionTime[] = AgentCache.sectionTimes();
+  const target: DayTarget = parseDayTarget(input, now);
+  const week: number = target.matched ? weekOf(snap.term, now, target) : snap.week;
+  if (week < 1 || week > snap.term.totalWeeks) {
+    return `第 ${week} 周不在本学期范围内（共 ${snap.term.totalWeeks} 周），没有课。`;
+  }
+  const label: string = target.matched && target.label.length > 0 ? target.label : '本周';
+  // 本周只从今天往后看：把已经过完的周一算成"上午没课"对用户没有意义
+  const todayWd: number = DateUtil.weekdayOf(now);
+  const from: number = week === snap.week ? todayWd : 1;
+
+  const emptyDays: string[] = [];
+  const halfDays: string[] = [];
+  for (let wd: number = from; wd <= 7; wd++) {
+    const rows: CourseItem[] = coursesOn(list, wd, week);
+    if (rows.length === 0) {
+      emptyDays.push(weekdayName(wd));
+      continue;
+    }
+    const busy: string[] = busyHalves(rows, sections);
+    if (busy.indexOf('上午') < 0) {
+      halfDays.push(`${weekdayName(wd)}上午`);
+    }
+    if (busy.indexOf('下午') < 0) {
+      halfDays.push(`${weekdayName(wd)}下午`);
+    }
+  }
+
+  const head: string = `${label}（第 ${week} 周）`;
+  if (emptyDays.length === 0 && halfDays.length === 0) {
+    return `${head}每天上午下午都排满了，没有半天以上的空档。`;
+  }
+  // 结论先行：第一行就是「几个整天 + 几个半天」，明细在后面。
+  // 旧写法把两句话平铺（「周三、周日整天没课 / 周一上午、周二下午…」），
+  // 用户得自己数还有没有别的空档 —— 而他要的正是这个数。
+  const parts: string[] = [];
+  if (emptyDays.length > 0) {
+    parts.push(`${emptyDays.length} 个整天`);
+  }
+  if (halfDays.length > 0) {
+    parts.push(`${halfDays.length} 个半天`);
+  }
+  const lines: string[] = [group(`${head} 空档 ${parts.join(' + ')}`)];
+  if (emptyDays.length > 0) {
+    lines.push(`· 整天没课：${emptyDays.join('、')}`);
+  }
+  const cap: number = 8;
+  if (halfDays.length > 0) {
+    const shown: string[] = halfDays.slice(0, cap);
+    const more: string = halfDays.length > cap ? `…等 ${halfDays.length} 个` : '';
+    lines.push(`· 半天没课：${shown.join('、')}${more}`);
+  }
+  return lines.join('\n');
+}
+
 function answerTimetable(input: string, snap: TermSnapshot, now: Date): string {
   const list: CourseItem[] | null = AgentCache.courses(snap.term);
+  markCourses(list === null ? 0 : list.length);
   if (list === null || list.length === 0) {
     return NO_DATA_COURSE;
   }
@@ -247,7 +376,7 @@ function answerTimetable(input: string, snap: TermSnapshot, now: Date): string {
   if (total === 0) {
     return `${label}（第 ${week} 周）整周没有课。`;
   }
-  const head: string = `${label}（第 ${week} 周）一共 ${total} 节：`;
+  const head: string = group(`${label}（第 ${week} 周）一共 ${total} 节`);
   // ⚠ 不能按「总节数 > MAX_COURSES」拒答：整周是**按天合成行**的，
   //   一周 13 节只占 5 行（每天一行），完全放得下。实测事故：13 节被拒答成
   //   「课太多，逐天列会长到看不清」，用户问整周却什么都没拿到。
@@ -256,7 +385,9 @@ function answerTimetable(input: string, snap: TermSnapshot, now: Date): string {
   for (let i: number = 0; i < lines.length; i++) {
     out.push(lines[i]);
   }
-  return `${head}\n${out.join('\n')}`;
+  // 尾行给一条「可照抄的下一步」：整周课表信息量大，用户往往接着问空档或某门课。
+  // ⚠ 只加一行，别把追问提示变成新的噪声源。
+  return `${head}\n${out.join('\n')}\n→ 问「哪天有半天没课」看空档`;
 }
 
 /**
@@ -516,6 +647,7 @@ function answerClock(input: string, now: Date): string {
 
 function answerNextClass(snap: TermSnapshot, now: Date): string {
   const list: CourseItem[] | null = AgentCache.courses(snap.term);
+  markCourses(list === null ? 0 : list.length);
   if (list === null || list.length === 0) {
     return NO_DATA_COURSE;
   }
@@ -599,6 +731,7 @@ function holidayAnswer(name: string, h: HolidaySpan | null, todayText: string): 
 
 function answerExam(input: string, now: Date): string {
   const all: ExamItem[] = AgentCache.exams();
+  AgentVerify.mark(KIND_EXAM, all.length, AgentCache.stampOf(DataStore.KEY_EXAMS));
   if (all.length === 0) {
     return NO_DATA_EXAM;
   }
@@ -797,6 +930,7 @@ function extremeScore(list: ScoreItem[], lowest: boolean): string {
 }
 
 function answerScore(input: string, list: ScoreItem[]): string {
+  AgentVerify.mark(KIND_SCORE, list.length, AgentCache.stampOf(DataStore.KEY_OVERALL_GRADES));
   if (list.length === 0) {
     return NO_DATA_SCORE;
   }
@@ -923,6 +1057,7 @@ function answerAcademic(): string {
     return NO_DATA_SCORE;
   }
   const courses: ScoreItem[] = og !== null ? og.courses : AgentCache.scores();
+  AgentVerify.mark(KIND_ACADEMIC, courses.length, AgentCache.stampOf(DataStore.KEY_ACADEMIC));
   const lines: string[] = [];
   // 学分进度条：分母优先用培养方案的总学分要求，没有就只给数字（不编一个假分母）
   const planTotal: number = answerPlanTotalCredit();
@@ -1010,6 +1145,8 @@ function answerAcademic(): string {
  */
 function answerPlanTotalCredit(): number {
   const p: PlanProgress | null = AgentCache.planProgress();
+  AgentVerify.mark(KIND_PLAN, p === null || !p.available ? 0 : 1,
+    AgentCache.stampOf(DataStore.KEY_PLAN_PROGRESS));
   if (p === null || !p.available) {
     return 0;
   }
@@ -1080,6 +1217,8 @@ function isFailedScore(s: ScoreItem): boolean {
 
 function answerLevelExam(input: string): string {
   const lv: LevelExamSummary | null = AgentCache.levelExams();
+  AgentVerify.mark(KIND_LEVEL, lv === null || !lv.hasData ? 0 : 1,
+    AgentCache.stampOf(DataStore.KEY_LEVEL_EXAMS));
   if (lv === null || !lv.hasData) {
     return NO_DATA_LEVEL;
   }
@@ -1200,6 +1339,9 @@ function answerProfile(): string {
  */
 function answerEmptyRoom(): string {
   const box: EmptyRoomCacheBox | null = AgentCache.emptyRooms();
+  AgentVerify.mark(KIND_ROOM,
+    box === null || box.rooms === undefined ? 0 : box.rooms.length,
+    AgentCache.stampOf(DataStore.KEY_EMPTY_ROOMS));
   if (box === null || box.rooms === undefined || box.rooms.length === 0) {
     return NO_DATA_ROOM;
   }
@@ -1241,6 +1383,8 @@ function fenText(fen: number): string {
 /** 一卡通余额 + 最近几笔消费。只读缓存，绝不发起请求（Extension 里没有登录态） */
 function answerEcard(): string {
   const b: EcardBundle | null = AgentCache.ecard();
+  // ⚠ 一卡通走 `put` 写的键，没有分键戳 ⇒ stamp 恒 0，只参与 R3（空数据）校验
+  AgentVerify.mark(KIND_ECARD, b === null || b.balance === null || b.balance === undefined ? 0 : 1, 0);
   if (b === null || b.balance === null || b.balance === undefined) {
     return NO_DATA_ECARD;
   }
@@ -1392,17 +1536,55 @@ function kbPreempt(text: string): string | null {
 
 export class AgentQuery {
   /**
-   * 主入口：一句话 → 一段回答。永不抛异常（协议层拿到异常会直接判任务失败）。
+   * 本轮最终采用的意图（`answer` 收尾时交给 `AgentMemo` 落盘）。
+   * 承接判断要读它 —— 上一句是「课表」才可能把「那明天呢」接成课表。
    */
-  static answer(input: string): string {
+  private static lastIntent: string = '';
+
+  /**
+   * 本轮会话 id。
+   *
+   * ⚠ 不在 `dispatch` 的形参里：闸门 `verify_agent_query.py` 用正则
+   *   `private static dispatch\(text: string\)` 定位函数体做分流顺序断言，
+   *   改签名会让它整段失效（.py 校验的是源码先后位置，不是仿真结果）。
+   *   所以用静态字段从 `answer` 带进来，`dispatch` 保持单参。
+   */
+  private static ctx: string = '';
+
+  /** 正在跑「承接改写」的第二趟：防止改写句再次被判 unknown 时来回递归 */
+  private static following: boolean = false;
+
+  /**
+   * 主入口：一句话 → 一段回答。永不抛异常（协议层拿到异常会直接判任务失败）。
+   *
+   * @param input 用户原话
+   * @param contextId 会话 id（`RequestContext.getContextId()`）；空串 = 不支持承接
+   */
+  static answer(input: string, contextId: string = ''): string {
     let text: string = '';
+    AgentQuery.ctx = contextId === undefined || contextId === null ? '' : contextId;
+    // 每轮清空自检事实：上一轮登记过什么，绝不能漏到这一轮（会误判「数据陈旧」）
+    AgentVerify.reset();
     try {
       const raw: string = input === undefined || input === null ? '' : input;
       text = normalize(raw);
-      return AgentQuery.dispatch(text);
+      const out: string = AgentQuery.dispatch(text);
+      // 记语境：下一句「那明天呢」要知道上一句在说哪件事。
+      // ⚠ 放在 dispatch 之后：此时 lastIntent 已经是**最终**采用的那个（含承接改写后的）。
+      remember(AgentQuery.ctx, AgentQuery.lastIntent);
+      // 自检放在最后：此时答复已成形，登记的也是最终那一趟的事实（承接改写会覆盖）
+      return AgentVerify.audit(out).text;
     } catch (e) {
       return '查询时出错了。打开南依助手确认数据正常，再问我。';
     }
+  }
+
+  /**
+   * 本轮自检命中的规则码（`INTERNAL_LEAK` / `STALE_DATA` / `EMPTY_FABRICATED`）。
+   * 扩展层拿它写埋点 —— 幻觉率就是拿这个统计的，不额外做一套。
+   */
+  static verifyCodes(): string {
+    return AgentVerify.codes();
   }
 
   private static dispatch(text: string): string {
@@ -1414,6 +1596,24 @@ export class AgentQuery {
     }
 
     const m: IntentMatch = detect(text);
+    AgentQuery.lastIntent = m.id;
+
+    // ── 承接上一句 ──
+    // 只有「规则表判不出东西」的半句追问才改写（「那明天呢」「换成下周」「还有呢」）。
+    // ⚠ 不能对所有句子都改写：「那成绩呢」是完整的换话题，改写成「明天有什么课」就是答错。
+    //   所以门槛放在 `unknown / 弱意图` 上 —— 这两类本来就是"没听懂"，猜一猜只会更好。
+    if (!AgentQuery.following && (m.id === INTENT_UNKNOWN || isWeak(m))) {
+      const rewritten: string = followUpOf(text, recall(AgentQuery.ctx));
+      if (rewritten.length > 0) {
+        AgentQuery.following = true;
+        try {
+          // 改写句一定能被判出意图；万一不行，第二趟会被 following 挡住，自然落兜底
+          return AgentQuery.dispatch(normalize(rewritten));
+        } finally {
+          AgentQuery.following = false;
+        }
+      }
+    }
     // 课名缩写只扩展给成绩分支用；其余分支拿到原始句（避免「英语」把导航词带偏）
     const expanded: string = expandAbbr(text);
 
@@ -1424,12 +1624,23 @@ export class AgentQuery {
       return pre;
     }
 
+    // ── 展示形式：端 A2A 只能回纯文字 ──
+    // 「表格卡片形式展示」这类要求以前会落到兜底，被回一屏能力清单（真机日志 2026-11-28）。
+    // 做不到的事要直说 + 给出可行的替代，而不是装作没听见。
+    if (asksRichFormat(text)) {
+      return RICH_FORMAT_REPLY;
+    }
+
     // ── 身份类 ──
     if (m.id === INTENT_HELP) {
       return capabilityText();
     }
     if (m.id === INTENT_GREETING) {
       return '我是南依助手。想查课表、成绩、绩点、考试、空教室还是校园卡余额？问一句就行。';
+    }
+    if (m.id === INTENT_THANKS) {
+      // 语音场景里「谢谢」极常见，回一句短的就行；不趁机再列一遍能力清单
+      return '不客气。想接着看别的，直接问一句。';
     }
     if (m.id === INTENT_CHANGELOG) {
       return answerChangelog();
@@ -1518,6 +1729,11 @@ export class AgentQuery {
       const list: ScoreItem[] = AgentCache.scores();
       return answerScore(expanded, list);
     }
+    // ⚠ 空档查询排在课表之前：两者都命中「课」，但答案完全不同
+    //   （「下周哪天有半天没课」要的是空档结论，不是把整周课表念一遍）
+    if (m.id === INTENT_FREE_HALF) {
+      return answerFreeHalf(text, snapshot(now), now);
+    }
     if (m.id === INTENT_TIMETABLE) {
       return answerTimetable(text, snapshot(now), now);
     }
@@ -1569,6 +1785,35 @@ export class AgentQuery {
     return fallbackText(text, now);
   }
 }
+
+/**
+ * 用户是不是在要求「换个展示形式」（表格 / 卡片 / 图文 / 排版）。
+ *
+ * ⚠ 必须排除「桌面卡片 / 服务卡片 / 小组件 / 锁屏」：那些是在问应用功能（归 appinfo），
+ *   不排除的话「桌面卡片不显示怎么弄」会被答成"我只会回文字"。
+ */
+function asksRichFormat(text: string): boolean {
+  const cardish: boolean = text.indexOf('卡片') >= 0
+    && text.indexOf('桌面') < 0 && text.indexOf('服务卡片') < 0
+    && text.indexOf('小组件') < 0 && text.indexOf('锁屏') < 0;
+  const tablish: boolean = text.indexOf('表格') >= 0 || text.indexOf('图文') >= 0
+    || text.indexOf('排版') >= 0;
+  if (!cardish && !tablish) {
+    return false;
+  }
+  return text.indexOf('展示') >= 0 || text.indexOf('显示') >= 0 || text.indexOf('形式') >= 0
+    || text.indexOf('格式') >= 0 || text.indexOf('弄成') >= 0 || text.indexOf('做成') >= 0;
+}
+
+/**
+ * 「要表格/卡片」的固定回答。
+ *
+ * 端 A2A 的 artifact 只支持 `text/plain`（见 NjmuAgentExtAbility 里 Part 的 mediaType），
+ * 我们不能凭空画出表格 —— 硬装作能做到，用户只会觉得"它没反应"。所以直说限制 + 给替代路径。
+ */
+const RICH_FORMAT_REPLY: string = '我这边只能回纯文字，画不了表格卡片。\n'
+  + '要表格样式看应用里的「课程表」「成绩查询」页；只要结论就问得具体点，'
+  + '比如「下周哪天有半天没课」「这周还剩几节」。';
 
 /**
  * 猜不出意图时的兜底。

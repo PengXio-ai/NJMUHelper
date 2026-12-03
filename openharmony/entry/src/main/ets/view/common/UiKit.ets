@@ -260,6 +260,8 @@ export struct StatCell {
         // 表达式必须读 this.fwMode 才登记依赖（静态函数内读 AppStorage 不登记）
         .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
         .fontColor(this.color)
+        // 打码时把方块糊成一条马赛克色带（blur 只改绘制，不改布局 ⇒ 格子宽度不变）
+        .blur(SensitiveText.blurOf(this.privacyRev))
         // 统计格只分到 1/n 宽：`100.00`、`¥1234.50` 折行会把同一排的格子撑成高低不齐
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -300,6 +302,12 @@ export struct SettingRow {
   @StorageProp('fontFamilyEn') ffEn: string = '';
   /** 灰字广播依赖登记：广播时本组件重算 grayTertiary 文本色 */
   @StorageProp('grayTick') grayTick: number = 0;
+  /**
+   * 主题色依赖登记：焦点框要跟着换色。
+   * ⚠ 原来写 `.focusBox(Interact.ring(Theme.colorOf(AppStorage.get<string>('themeColor') ?? 'green')))`
+   *   —— build 链里裸读 AppStorage **不登记依赖**，切主题色后焦点框仍停在旧色。
+   */
+  @StorageProp('themeColor') tcName: string = 'green';
   onTap: () => void = () => {
   };
 
@@ -355,7 +363,8 @@ export struct SettingRow {
     // focusOnTouch(false)：触摸设备上点一下不该留下焦点框。
     .focusable(true)
     .focusOnTouch(false)
-    .focusBox(Interact.ring(Theme.colorOf(AppStorage.get<string>('themeColor') ?? 'green')))
+    // 表达式必须读 this.tcName 才登记依赖：切主题色时焦点框跟着换（裸读 AppStorage 不登记）
+    .focusBox(Interact.ring(Theme.colorOf(this.tcName)))
   }
 }
 

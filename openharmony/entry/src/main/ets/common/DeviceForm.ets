@@ -510,6 +510,26 @@ export class DeviceForm {
       const density: number = d.densityPixels > 0 ? d.densityPixels : 1;
       vpW = props.windowRect.width / density;
       vpH = props.windowRect.height / density;
+      // ⚠ 必须扣掉左右安全区：横屏 / 折叠屏展开时三键导航或侧边挖孔会占住窗口左右边缘，
+      //   而 MainView 用 `padding(left/right: leftInsetPx/rightInsetPx)` 让出这部分（见 EntryAbility.publishInsets）。
+      //   不扣的话这里报的是「整窗宽」，页面按它判"正文够宽、可以两列"，
+      //   实际可用宽度少掉 2×inset，于是并排卡片被挤成省略号 —— 断点定错了维度。
+      //   扣除后 uiWinW 与页面真实可用的 vp 宽度一致，bodySidePad/columns 全部自动跟上。
+      let sbW: number = 0;
+      try {
+        const sys: window.AvoidArea = w.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+        const cut: window.AvoidArea = w.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+        sbW = Math.max(sys.leftRect.width + sys.rightRect.width,
+          cut.leftRect.width + cut.rightRect.width);
+      } catch (e) {
+        sbW = 0;
+      }
+      const sbVp: number = sbW / density;
+      // 只减去"确实小于整窗"的侧边量：整窗宽都避让（异常值）时宁可不减，
+      // 也不要把可用宽度算成 0 甚至负数 —— 那会让 sizeClass 掉到最小档、整页布局塌掉。
+      if (sbVp > 0 && sbVp < vpW * 0.5) {
+        vpW = vpW - sbVp;
+      }
       const smaller: boolean = props.windowRect.width < d.width || props.windowRect.height < d.height;
       floating = !props.isFullScreen && smaller;
     } catch (e) {

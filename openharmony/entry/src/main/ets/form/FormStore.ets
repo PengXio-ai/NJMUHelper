@@ -11,6 +11,8 @@
  */
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
+// 外观接口定义在 FormModel（契约层，两个进程都引它），这里只引用不重复声明
+import { FormAppearance, NO_APPEARANCE } from './FormModel';
 
 export interface FormRecord {
   /** formId（系统分配，字符串化数字） */
@@ -26,6 +28,24 @@ export interface FormRecord {
    * 老版本注册表里没有这个字段 → 读出来是 undefined，一律按 0 处理（见 EntryFormAbility.pageOfRec）。
    */
   page?: number;
+  /**
+   * 系统下发的反色主文字色（背板透明卡片用，`HOST_BG_INVERSE_COLOR_KEY` 的 mTextColor）。
+   *
+   * 必须落盘：反色只在 onAddForm / onUpdateForm 的 wantParams 里来，
+   * 而 onFormEvent（点卡片箭头）、onConfigurationUpdate（切语言）、onChangeFormVisibility
+   * （卡片重新可见）这些高频路径**拿不到 wantParams**。
+   * 只存内存的话，进程被回收后卡片会退回不透明底，用户看到的是"卡片突然不透明了"。
+   * 空/缺省 = 没下发过 ⇒ 卡片页保持不透明卡底（安全方向）。
+   */
+  tc?: string;
+  /**
+   * 用户自定义外观（2.10.43 新增；缺省 = 全部用默认配色）。
+   *
+   * 为什么放在注册表而不是 Preferences：卡片渲染进程要读它，而两个进程的
+   * Preferences 内存快照互不可见（见文件头）。registry.json 是两个进程都读的同一个文件，
+   * App 侧改完下一个 onUpdateForm 就能读到，不需要额外的"推送配置"协议。
+   */
+  ap?: FormAppearance;
   addedAt: number;
 }
 
@@ -157,6 +177,56 @@ export class FormStore {
     }
   }
 
+  /** 读某张卡的外观（没设过返回全空串 = 用默认配色） */
+  static appearanceOf(ctx: common.Context, id: string): FormAppearance {
+    const rec: FormRecord | null = FormStore.find(ctx, id);
+    if (rec === null || rec.ap === undefined || rec.ap === null) {
+      return { bg: '', fg: '' };
+    }
+    return { bg: rec.ap.bg ?? '', fg: rec.ap.fg ?? '' };
+  }
+
+  /**
+   * 写某张卡的外观。
+   *
+   * 只覆盖 `ap` 一个字段，其余（view / page / size / tc）原样保留 ——
+   * 走整条 `upsert` 的话，改个颜色会顺手把用户当前翻到的日期档与屏位重置回第一屏。
+   *
+   * ⚠ 必须 **strong=true**（fsync）：翻页位置丢了最多回到第一档，而外观是用户
+   *   一步步调色挑出来的显式选择，丢一次就是"我明明改过，怎么又变回去了"。
+   *   这也是 2.10.44「调整外观无效」的一个隐形来源 —— 写完立刻被系统杀进程，
+   *   rename 没落盘，下一次读注册表还是旧值。
+   *
+   * @returns 是否真的写进了注册表（找不到这条记录 / 值没变化都为 false）
+   */
+  static setAppearance(ctx: common.Context, id: string, ap: FormAppearance): boolean {
+    let hit: boolean = false;
+    const rec: FormRecord | null = FormStore.edit(ctx, id, (r: FormRecord): boolean => {
+      hit = true;
+      const cur: FormAppearance = r.ap === undefined || r.ap === null
+        ? NO_APPEARANCE : r.ap;
+      // 值没变就不写盘（用户点进来又原样保存是最常见的操作）
+      if ((cur.bg ?? '') === ap.bg && (cur.fg ?? '') === ap.fg) {
+        return false;
+      }
+      r.ap = { bg: ap.bg, fg: ap.fg };
+      return true;
+    }, true);
+    return rec !== null && hit;
+  }
+
+  /**
+   * 回读校验：注册表里这张卡的外观是否已经是 `ap`。
+   *
+   * 有了它，保存流程才敢说"改完了" —— 原先 `setAppearance` 内部把写盘异常吞掉，
+   * 页面只能凭「没抛错」推断成功，于是写失败时用户照样看到「已保存」，
+   * 桌面却一点没变（2.10.44 用户报的"调整外观无效"）。
+   */
+  static appearanceIs(ctx: common.Context, id: string, ap: FormAppearance): boolean {
+    const cur: FormAppearance = FormStore.appearanceOf(ctx, id);
+    return (cur.bg ?? '') === (ap.bg ?? '') && (cur.fg ?? '') === (ap.fg ?? '');
+  }
+
   /**
    * 把任意整数夹进 [0, mod)；mod<=0 时只做非负钳制。
    * 卡片侧的 view/page 都会被「负一下再取模」搞成负数，统一走这里，别各写一遍。
@@ -179,8 +249,12 @@ export class FormStore {
    *
    * 回调直接改 rec 的字段并返回「是否真的变了」：返回 false 就不写盘
    * （考试卡只有一场时 view 恒为 0，点箭头不该产生一次落盘）。
+   *
+   * @param strong 是否 fsync。翻页位置这类「丢了只是回到第一档」的写入传 false（默认）；
+   *   用户显式改的外观传 true —— 见 {@link setAppearance}。
    */
-  static edit(ctx: common.Context, id: string, fn: (rec: FormRecord) => boolean): FormRecord | null {
+  static edit(ctx: common.Context, id: string, fn: (rec: FormRecord) => boolean,
+    strong: boolean = false): FormRecord | null {
     const list: FormRecord[] = FormStore.list(ctx);
     for (let i: number = 0; i < list.length; i++) {
       const rec: FormRecord = list[i];
@@ -195,8 +269,8 @@ export class FormStore {
         return rec;
       }
       if (dirty) {
-        // strong=false：翻页位置掉了最多回到第一档，不值得每次点击都刷盘
-        FormStore.write(ctx, list, false);
+        // strong 默认 false：翻页位置掉了最多回到第一档，不值得每次点击都刷盘
+        FormStore.write(ctx, list, strong);
       }
       return rec;
     }

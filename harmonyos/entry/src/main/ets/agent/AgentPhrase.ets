@@ -23,12 +23,30 @@ export const LINE_SOFT: number = 20;
 /** 单条回答的总字数上限：超过就该截断并引导去应用内看（小艺会折叠超长回答） */
 export const ANSWER_MAX: number = 480;
 
+/**
+ * 核心数据的空态后缀：一次说清「为什么没有 / 怎么才有 / 现在还能问什么」。
+ *
+ * ⚠⚠ 这一句是给**没登录的新用户和审核人员**看的，比答案本身重要：
+ *   南依助手的数据全部来自学校统一身份认证之后的同步，没有学号就永远是空的。
+ *   原来只说「打开南依助手同步一次」，对方打开应用会看到一个登录页、进不去，
+ *   于是得出「问了不出答复 / 功能不能用」的结论 —— 上架审核就卡在这里。
+ *   现在必须显式告诉对方：**需要学校账号**，这不是坏了；并且立刻给几条
+ *   不需要登录也能回答的问题，保证任何一次提问都有实质内容。
+ *
+ * ⚠ 只挂给「课表 / 成绩 / 考试 / 一卡通」这四类核心数据。空教室、培养方案、
+ *   等级考试可能只是"用户没点过那一页"，挂长尾巴反而啰嗦。
+ */
+export const NO_DATA_TAIL: string =
+  '\n先在「南依助手」里用学号登录学校统一身份认证、同步一次，我这边就有了。'
+  + '没登录时我读不到任何数据，也不会替你编。'
+  + '\n现在也能问：校区与校训、各系统网址、某个功能在哪一页、为什么收不到提醒。';
+
 /** 数据缺失的统一口径（六处共用，改这里就全改） */
-export const NO_DATA_COURSE: string = '本机还没有课表。打开南依助手同步一次，我就能答了。';
-export const NO_DATA_EXAM: string = '本机还没有考试安排。打开南依助手 → 考试安排同步一次。';
-export const NO_DATA_SCORE: string = '本机还没有成绩。打开南依助手 → 学业情况同步一次。';
+export const NO_DATA_COURSE: string = '本机还没有课表。' + NO_DATA_TAIL;
+export const NO_DATA_EXAM: string = '本机还没有考试安排。' + NO_DATA_TAIL;
+export const NO_DATA_SCORE: string = '本机还没有成绩。' + NO_DATA_TAIL;
 export const NO_DATA_ROOM: string = '本机还没有空教室的查询结果。打开南依助手 → 空闲教室查一次。';
-export const NO_DATA_ECARD: string = '本机还没有一卡通数据。打开南依助手 → 一卡通同步一次。';
+export const NO_DATA_ECARD: string = '本机还没有一卡通数据。' + NO_DATA_TAIL;
 export const NO_DATA_PLAN: string = '本机还没有培养方案。打开南依助手 → 学业情况同步一次。';
 export const NO_DATA_LEVEL: string = '本机还没有四六级/计算机等级成绩。打开南依助手 → 学业情况同步一次。';
 

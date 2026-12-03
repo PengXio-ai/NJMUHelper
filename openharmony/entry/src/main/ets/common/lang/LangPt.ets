@@ -273,6 +273,8 @@ export const PT_DICT: Record<string, string> = {
   '本周无课': "Sem aulas esta semana",
   '今日已无课': "Sem mais aulas hoje",
   '还有 {0} 分钟': "Em {0} min",
+  // 锁屏 1*1 卡片：数字下方的单位词（圆形卡放不下整句，只能用单字）
+  '分钟': "min",
   '示例考试': "Prova de exemplo",
   '请在应用内选择真实考试': "Escolha uma prova real no app",
   '点击卡片进入选择': "Toque para escolher",
@@ -567,16 +569,13 @@ export const PT_DICT: Record<string, string> = {
   '验证码请填整数（答案是负数时先点「±」）': 'Digite um inteiro (toque em ± se negativo)',
   '下一节课在哪、还有多久': 'Onde é a próxima aula e quanto falta',
   '不打开应用也能看': 'Visível sem abrir a app',
-  '你可以随时在系统设置里关闭日历等权限，或卸载应用删除全部本地数据': 'Pode revogar a qualquer momento as permissões (calendário, etc.) nas definições do sistema, ou desinstalar a app para apagar todos os dados locais',
   '倒计时与考场座位': 'Contagem decrescente e lugar do exame',
   '六个日常最常用的场景，登录一次就都在': 'Seis situações do dia a dia, após um único início de sessão',
   '功能浏览启动失败，请重试': 'Não foi possível iniciar o modo de exploração. Tente novamente.',
   '同意并开始使用': 'Aceitar e começar',
-  '开始之前，有三件事想先说清楚': 'Três pontos a esclarecer antes de começar',
   '开始了解': 'Começar',
   '开源 · MIT License · 完全免费': 'Código aberto · MIT License · Totalmente gratuito',
   '总评、绩点、学分进度': 'Nota global, GPA e progresso de créditos',
-  '成绩、课表这些数据只在本机处理，不上传到任何自有服务器': 'Notas e horários são processados apenas neste dispositivo e nunca enviados para servidores nossos',
   '成绩与学业': 'Notas e percurso',
   '按周查看，支持导出与分享': 'Vista por semana, exportação e partilha',
   '教务系统对频繁登录有风控：短时间内别反复重登，密码也别在多台设备上同时用': 'O sistema académico bloqueia inícios de sessão frequentes: não repita em pouco tempo nem use a mesma palavra-passe em vários dispositivos',
@@ -588,7 +587,95 @@ export const PT_DICT: Record<string, string> = {
   '能做什么': 'O que faz',
   '请先阅读并勾选下面两项协议': 'Leia e assinale os dois acordos abaixo',
   '课表、成绩、考试、消息，一个应用全部收齐': 'Horário, notas, exames e avisos numa só app',
-  '账号密码只用于登录学校系统，不做留存，也不做任何统计': 'As credenciais servem apenas para entrar nos sistemas da universidade: não são guardadas nem analisadas',
-  '隐私与同意': 'Privacidade e consentimento',
-  '点击「同意并开始使用」后，将由系统弹出华为标准隐私声明，由你确认': 'Ao tocar «Aceitar e começar», o sistema mostra a declaração de privacidade padrão da Huawei',
+  '请先在系统弹窗中阅读并同意隐私声明': 'Leia e aceite primeiro a declaração de privacidade na janela do sistema',
+  '重看新手引导': 'Rever a introdução',
+  '应用介绍与功能介绍，随时可以再看一遍': 'O que é a app e o que faz — reveja quando quiser',
+  '你已经同意过本应用的用户协议与隐私政策，这里可以随时回看': 'Já aceitou os termos de utilização e a política de privacidade — pode consultá-los aqui quando quiser',
+  '功能说明': 'Sobre este recurso',
+  '「快捷选课」的选课/退选/抢课接口按正方教务系统移植，需学校开放选课轮次方可使用，且不同版本字段可能存在差异，请谨慎操作。': 'As interfaces de seleção, cancelamento e captura de «Seleção rápida de disciplinas» foram portadas do sistema acadêmico Zhengfang. Elas só funcionam enquanto sua instituição tiver um período de seleção aberto, e os campos podem variar entre versões. Prossiga com cuidado.',
+  '正在排程中，请稍候': 'Agendando, aguarde',
+  '总开关已关闭': 'Chave principal desligada',
+  '课前提醒已关闭': 'Lembretes de aula desativados',
+  '读取系统提醒列表失败，请稍后重试': 'Não foi possível ler os lembretes do sistema. Tente mais tarde',
+  '系统提醒名额已满，已排最近的部分': 'Limite do sistema atingido; apenas os mais próximos foram agendados',
+  '课表或学期数据还没就绪，稍后会自动重试': 'Horário ou semestre ainda não pronto; nova tentativa automática',
+  '今天需要提醒的课都已上完，下次上课前会自动排程': 'Todas as aulas com lembrete de hoje terminaram; a próxima será agendada automaticamente',
+  '已排程 {0} 条，另有 {1} 条失败': '{0} agendados, {1} falharam',
+  '检查完成，{0} 条提醒已就绪': 'Concluído. {0} lembretes prontos',
+  '已排程课前提醒：正在读取…': 'Lembretes agendados: lendo…',
+  '已排程课前提醒：未知（读取失败）': 'Lembretes agendados: desconhecido (falha de leitura)',
+  '已排程课前提醒：{0} 条': 'Lembretes agendados: {0}',
+  '将清空本应用已排程的全部提醒并重新生成。若系统名额被历史提醒占满，这一步可以让提醒恢复。': 'Apaga todos os lembretes deste app e os recria. Útil quando lembretes antigos ocupam o limite do sistema.',
+  '正在清空并重建…': 'Apagando e recriando…',
+  '已重建，当前排程 {0} 条': 'Recriado. {0} lembretes agendados',
+  '重建失败，请稍后重试': 'Falha ao recriar. Tente mais tarde',
+  '重建': 'Recriar',
+  '名额已满': 'Limite atingido',
+  '未接受排程': 'recusado',
+  '五个高频场景，登录一次就都在': 'Cinco situações do dia a dia, todas prontas após um único login',
+  '开始使用前，请先阅读并同意以下两项协议': 'Antes de começar, leia e aceite os dois acordos abaixo',
+  '教室、考试、一卡通与设置': 'Salas, exames, cartão do campus e definições',
+  '数据只在本机处理，不上传任何自有服务器；密码只用于登录学校系统，不做留存': 'Os dados são processados apenas neste dispositivo e nunca enviados para servidores próprios; a senha é usada apenas para entrar nos sistemas da universidade e não é guardada',
+  '隐私声明由华为应用市场统一托管，同意动作在系统弹窗中完成，这里可以随时回看协议全文': 'A declaração de privacidade é alojada pela HUAWEI AppGallery e o consentimento é dado na janela do sistema. Pode rever o texto completo aqui a qualquer momento',
+
+  // ── 2.10.40：实况窗降级原因 / 提醒名额诊断 ──
+  '系统通知已被关闭，提醒无法送达；请在系统设置中重新允许通知': "As notificações deste app estão desativadas, então os lembretes não são entregues. Permita notificações novamente nas configurações",
+  '本机未提供实况窗服务': "A visualização ao vivo não está disponível neste dispositivo",
+  '本机未提供实况窗服务，已用常驻通知代替': "Visualização ao vivo indisponível: usa-se uma notificação fixa",
+  '已降级为常驻通知，提醒功能不受影响': "Usando notificação fixa; os lembretes continuam funcionando",
+  '实况窗权益未开通': "A permissão de visualização ao vivo não está ativa",
+  '开通后重新检测即可生效': "Verifique novamente após ativar",
+  '实况窗开关已关闭，可在系统设置中为「南依助手」打开': "O interruptor de visualização ao vivo está desligado. Ative-o para este app nas configurações",
+
+  // ── 2.10.40：实况窗降级原因 / 提醒名额诊断 ──
+  '上次排程的系统错误码：{0}': "Código de erro do sistema do último agendamento: {0}",
+
+  // ── 2.10.40：实况窗降级原因 / 提醒名额诊断 ──
+  '系统里本应用有 {0} 条提醒，其中 {1} 条读不出分组（占用了名额）': "Este app tem {0} lembretes no sistema, {1} sem grupo legível (ocupam a cota)",
+
+  // ── 2.10.40：实况窗降级原因 / 提醒名额诊断 ──
+
+  // ── 2.10.40：课前提醒只保留下一条 ──
+  '下一条提醒 {0} 未能排入系统，可点下方「重建全部课前提醒」': "O próximo lembrete ({0}) não pôde ser adicionado. Toque em «Recriar todos os lembretes» abaixo",
+
+  // ── 2.10.40：提醒窗口固定两周 / 下一条可见 ──
+  '接下来 {0} 天内没有需要提醒的课程': "Nenhuma aula para lembrar nos próximos {0} dias",
+  '已排程 {0} 条 · 下一条 {1}': "{0} agendados · próximo {1}",
+  '上学前推送提醒，应用未打开也会准时送达；提前量为 {0} 分钟': "Avisa antes da aula mesmo com o app fechado; aviso {0} minutos antes",
+
+  // ── 2.10.40：实况窗降级原因 / 提醒名额诊断 ──
+
+  // ── 2.10.40：提醒窗口固定两周 / 下一条可见 ──
+  '下一条：{0}': "Próximo: {0}",
+  '已排程课前提醒：0 条（当前没有可排的课）': "Lembretes de aula agendados: 0 (nenhuma aula para agendar)",
+  '已排程课前提醒：{0} 条 · {1}': "Lembretes de aula agendados: {0} · {1}",
+  '已提交 {0} 条，等待系统生效': "{0} enviados; aguardando o sistema",
+  '有 {0} 节课待提醒，但系统未接受排程，可点下方「重建全部课前提醒」': "{0} aulas precisam de lembrete, mas o sistema não aceitou o agendamento. Toque em «Recriar todos os lembretes» abaixo",
+
+  // ── 2.10.41：今日课表滑动切换 / 状态文案 ──
+  '节课': "aulas",
+  '学时': "horas",
+  '即将下课': "Termina já",
+  '剩 {0} 分': "faltam {0} min",
+  '{0} 分钟后': "em {0} min",
+  '{0} 时 {1} 分后': "em {0} h {1} min",
+  '共 {0} 节': "{0} aulas",
+  '这一天没有课程': "Não há aulas neste dia",
+  '实况窗开关已关闭': "A visualização ao vivo está desativada",
+
+  // ── 2.10.42：课前提醒通道（系统日历 / 代理提醒）──
+  '提醒方式': "Método de lembrete",
+  '自动': "Automático",
+  '系统日历': "Calendário do sistema",
+  '系统代理提醒': "Lembrete do sistema",
+  '「自动」会先试系统代理提醒，被系统管控时自动改用系统日历': "«Automático» tenta primeiro o lembrete do sistema e muda para o calendário do sistema quando o sistema restringe",
+  '未授予日历权限，课程无法写入系统日历': "Sem permissão de calendário, as aulas não podem ser gravadas no calendário do sistema",
+  '去授权': "Conceder",
+  '本设备对系统代理提醒有管控，未开通权益时无法排程；请把「提醒方式」改为系统日历，或等待华为开放能力审核': "Este dispositivo restringe os lembretes do sistema: sem a autorização nada pode ser agendado. Mude «Método de lembrete» para o calendário do sistema ou aguarde a revisão da Huawei",
+  '读取系统日历失败，请稍后重试': "Falha ao ler o calendário do sistema, tente novamente mais tarde",
+  '写入系统日历失败，请检查日历权限后重试': "Falha ao gravar no calendário do sistema, verifique a permissão de calendário",
+  '有 {0} 节课待提醒，但还没写进系统日历，可点下方「重建全部课前提醒」': "{0} aulas aguardam lembrete mas ainda não estão no calendário do sistema; toque em «Reconstruir todos os lembretes» abaixo",
+  '已写入系统日历 {0} 条 · 下一条 {1}': "{0} entradas gravadas no calendário do sistema · próximo {1}",
+  '检查完成，系统日历里已有 {0} 条课程日程': "Verificação concluída: o calendário do sistema já tem {0} aulas",
+  '南依助手课表': "Horário do NJMU Helper",
 };

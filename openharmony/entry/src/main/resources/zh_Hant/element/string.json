@@ -91,6 +91,70 @@
     {
       "name": "reason_dlp_antipeep",
       "value": "用於在偵測到他人觀看螢幕時隱藏成績等敏感資訊"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "下一節課"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "剩餘時間與上課地點"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "下一節課"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "剩餘時間與上課地點"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "課程預告·不透明"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "今日／明日課程一屏速覽（固定不透明底色，不隨桌布變化）"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "考試倒數·不透明"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "最近一場考試倒數提醒（固定不透明底色，不隨桌布變化）"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "今日課程·不透明"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "顯示今天要上的課程（固定不透明底色，不隨桌布變化）"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "學業成績·不透明"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "顯示 GPA、排名與已修學分（固定不透明底色，不隨桌布變化）"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "本週課表·不透明"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "一週七天課程總覽（固定不透明底色，不隨桌布變化）"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "下一堂課·不透明"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "目前或下一堂課的時間與教室（固定不透明底色，不隨桌布變化）"
     }
   ]
 }

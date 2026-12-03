@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "Prüft regelmäßig neue Noten und Mitteilungen und benachrichtigt bei Änderungen"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Nächster Kurs"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Restzeit und Raum"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Nächster Kurs"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Restzeit und Raum"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Kursvorschau · Deckend"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Kurse für heute und morgen auf einen Blick, Datum antippen zum Wechseln (deckender Hintergrund, folgt nicht dem Wallpaper)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Prüfungs-Countdown · Deckend"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Mehrere Prüfungen durchblättern, antippen zum Auswählen (deckender Hintergrund, folgt nicht dem Wallpaper)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Heutige Kurse · Deckend"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Zeigt die Kurse von heute (deckender Hintergrund, folgt nicht dem Wallpaper)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Studienleistungen · Deckend"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Zeigt GPA, Rang und erreichte Credits (deckender Hintergrund, folgt nicht dem Wallpaper)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Wochenplan · Deckend"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Alle sieben Tage im Überblick (deckender Hintergrund, folgt nicht dem Wallpaper)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Nächste Stunde · Deckend"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Zeit und Raum der aktuellen oder nächsten Stunde (deckender Hintergrund, folgt nicht dem Wallpaper)"
     }
   ]
 }

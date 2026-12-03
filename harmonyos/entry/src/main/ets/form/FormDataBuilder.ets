@@ -32,12 +32,25 @@ const DAY_MAX_ITEMS: number = 10;
  * 各卡片真正消费的数据块（按 widgets/pages/*.ets 里的 @LocalStorageProp 核对过）。
  * 一张卡只装配它订阅的那一块：点击箭头 → updateForm 是同步链路上最耗时的一环，
  * 少解析两三个大 JSON 就能把「点一下要愣一下」变成「点了就走」。
+ *
+ * ⚠⚠ 这三组名单是**白名单**，漏一张卡的后果不是"少点数据"，而是**整张卡全空**：
+ *   三组都不命中 ⇒ need* 全 false ⇒ 课表/考试/成绩一个字段都不填，
+ *   卡片页读到的全是默认值（0 条课、`weeklyEmpty=true`），用户看到的就是"卡片不显示"。
+ *   2.10.44 就是这么炸的：拆卡新增的 6 张 `*_solid_*` 与 2 张 `*_lock_*` 全部漏在名单外。
+ *   以后新增卡片**必须同步这里**，闸门 `tools/oneoff/verify_card_payload.py` 会拿
+ *   form_config.json 反查覆盖情况，漏了直接失败。
  */
 const COURSE_CARDS: string[] = [
-  'class_preview_2x2', 'today_schedule_2x2', 'weekly_grid_4x4', 'next_class_2x2'
+  // 透明 2x2 / 2x4 / 4x4
+  'class_preview_2x2', 'today_schedule_2x2', 'weekly_grid_4x4', 'next_class_2x2',
+  // 不透明变体（同一套 .ets，只靠 name 区分 solid）
+  'class_preview_solid_2x2', 'today_schedule_solid_2x2', 'weekly_grid_solid_4x4',
+  'next_class_solid_2x2',
+  // 锁屏卡（1x1 / 1x2）：订阅 nextClass* 那一组，属课程块
+  'next_class_lock_1x1', 'next_class_lock_1x2'
 ];
-const EXAM_CARDS: string[] = ['exam_countdown_2x2'];
-const SCORE_CARDS: string[] = ['score_overview_2x2'];
+const EXAM_CARDS: string[] = ['exam_countdown_2x2', 'exam_countdown_solid_2x2'];
+const SCORE_CARDS: string[] = ['score_overview_2x2', 'score_solid_2x2'];
 
 /** 一天的课程（并行数组，按下节次排序） */
 class DayRow {

@@ -40,7 +40,7 @@ struct Index {
   /** 全局字重响应式订阅：表达式读 this.fwMode 才登记依赖，fwValue 声明即订阅 */
   @StorageProp('fontWeightMode') fwMode: string = 'follow';
   @StorageProp('fontWeightValue') fwValue: number = 400;
-  /** 首启引导页：未同意隐私协议时覆盖全屏，依次展示 应用介绍→功能介绍→隐私与同意 */
+  /** 首启引导页：未同意隐私协议时覆盖全屏，依次展示 应用介绍→功能介绍 */
   @State privacyGate: boolean = false;
   /**
    * 系统隐私弹框的签署结果广播（EntryAbility 订阅公共事件后自增）。
@@ -49,10 +49,17 @@ struct Index {
    */
   @StorageProp('privacyAgreedTick') @Watch('onPrivacyAgreed') agreedTick: number = 0;
 
-  /** 系统侧签署完成：补写本地标记、关掉引导层，并把被推迟的联网动作补上 */
+  /**
+   * 系统侧签署完成：补写本地标记、关掉引导层，并把被推迟的联网动作补上。
+   *
+   * ⚠ 2.10.38：托管模式下 `privacyGate` 恒为 false（我们不显示自建引导层），
+   *   旧写法 `if (!this.privacyGate) return;` 会把「系统弹窗里刚同意」这件事整个吞掉 ——
+   *   本地标记不写、被推迟的壁纸下载永远不补做，用户会觉得"同意了但一直没网/没壁纸"。
+   *   改为按「是否已经落过标记」判重，两种模式共用一条出口。
+   */
   onPrivacyAgreed(): void {
-    if (!this.privacyGate) {
-      return;
+    if (DataStore.isPrivacyAgreed()) {
+      return; // 已经处理过（重复广播 / 我们自己写标记后事件回放）
     }
     DataStore.setPrivacyAgreed();
     this.privacyGate = false;
@@ -125,22 +132,29 @@ struct Index {
   }
 
   aboutToAppear(): void {
-    // 首次启动引导：未同意 → 全屏覆盖引导页（应用介绍 → 功能介绍 → 隐私与同意），
-    // 同意/暂不同意后才进入下方登录/主界面逻辑（LoginView 不再自动弹隐私弹窗）。
+    // 首次启动引导：未同意 → 全屏覆盖引导页（应用介绍 → 功能介绍）。
     //
-    // ★ 华为隐私声明托管（2.10.34）：AGC 开通托管后，系统会按「华为账号 + 应用」记住同意结果，
-    //   卸载重装/升级都还在。此时若本地标记丢了又照常弹引导，用户体验上就是「明明同意过了还要再同意一次」。
-    //   所以先问系统：系统说同意过 → 补写本地标记、跳过引导。未开托管时 `isAgreedInSystem()` 恒 false。
+    // ★★ 华为隐私声明托管（官方硬约束，2026-11-21 AGC 驳回后按此改）：
+    //   开通托管后，**系统在首次启动时会自己弹出**标准化隐私弹窗并承接同意动作。
+    //   官方原文：「在应用和元服务的代码中，无需设置"首次启动时打开隐私弹窗"的代码」
+    //          「隐私声明弹窗相关代码需要删除，防止应用首次打开时出现多次弹出隐私弹窗的情形」。
+    //   本轮驳回正是「应用出现两个隐私弹窗」——系统一个 + 我们自建一个。所以这里必须分流：
+    //     hosted  → 自建引导层整体不显示（同意由系统弹窗完成），只按"系统是否已签"决定能否联网；
+    //     !hosted → 回落自建引导层（未接托管的设备 / 地区必须保留，否则用户无从同意）。
+    //   ⚠ 判据必须用 `hostedActive()`（官方口径 getAppPrivacyMgmtInfo().type === FULL_MODE），
+    //     不能用 `isAgreedInSystem()`——那只回答"签没签"，回答不了"该不该由我们弹"。
+    const hostedOn: boolean = PrivacyHosted.hostedActive();
     if (!DataStore.isPrivacyAgreed() && PrivacyHosted.isAgreedInSystem()) {
       DataStore.setPrivacyAgreed();
     }
-    this.privacyGate = !DataStore.isPrivacyAgreed();
+    const agreedNow: boolean = DataStore.isPrivacyAgreed();
+    this.privacyGate = !agreedNow && !hostedOn;
 
     // 每日壁纸：已保存图像地址时，每天首次启动自动下载并应用新壁纸（静默，失败不影响启动）。
-    // ⚠ 必须放在隐私判定**之后**：这一步会联网下载图片，而工信部要求「用户同意隐私政策前
-    //    不得发起任何网络请求、不得收集任何信息」。此前这段在 privacyGate 之前执行，
-    //    等于未同意就先联网了 —— 被审核抓到就是「未经同意收集个人信息」。
-    if (!this.privacyGate) {
+    // ⚠ 判据是 **agreedNow** 而不是 `!privacyGate`：托管模式下 privacyGate 恒为 false，
+    //    用 `!privacyGate` 会在"系统还没同意"时就去联网下载 —— 正是工信部禁止的
+    //    「用户同意隐私政策前不得发起任何网络请求、不得收集任何信息」。
+    if (agreedNow) {
       try {
         DailyWallpaper.ensureToday(this.getUIContext().getHostContext() as common.UIAbilityContext);
       } catch (e) {
@@ -213,7 +227,7 @@ struct Index {
     // ── 冷启动会话恢复 ──
     //  具体分档策略已全部收进 `common/SessionWarmup.ets`（web-cookie → CASTGC → 账号密码 → 旧 Cookie），
     //  这里只保留"有没有缓存资料 / 是否手动重登"两条判断。
-    const autoAcct: string = SecureCred.accountSync();
+    const autoAcct: string = DataStore.get(DataStore.KEY_AUTO_ACCOUNT);
     const autoPwd: string = SecureCred.pwdSync();
     const loginMode: string = DataStore.getLoginMode();
     const cachedProfile: UserProfile | null = JwApi.USE_MOCK ? null : DataStore.loadCachedProfile();
@@ -441,8 +455,9 @@ struct Index {
       // 它压在登录页之上，把登录卡片整个挡住，而解除条件只有一个超时 —— 用户看到的就是
       // 「点了重登，一直转圈」。手动重登现在直接进登录页，不再需要这层遮罩。
       // 首启引导页（覆盖在最顶层；未同意时才会显示，同意后关闭）
-      // 2.10.34：三步「隐私指引 / 开发者声明 / 账号风控」→ 三步「应用介绍 / 功能介绍 / 隐私与同意」，
-      //          并接入华为标准化隐私声明托管（privacyManager.requestAppPrivacyConsent）。
+      // 2.10.34：三步「隐私指引 / 开发者声明 / 账号风控」→ 三步「应用介绍 / 功能介绍 / 隐私与同意」
+      // 2.10.39：**删掉第 3 步「隐私与同意」**（与系统隐私托管弹窗职责重复），现为两步
+      //          「应用介绍 / 功能介绍」；未接托管时的协议勾选并入第 2 步底部。
       if (this.privacyGate) {
         OnboardingPage({
           onDone: (agreed: boolean) => {

@@ -15,6 +15,7 @@ import { Const, SectionTime } from './Constants';
 import { DateUtil } from './DateUtil';
 import { ScheduleConfig } from './ScheduleConfig';
 import { SectionUtil } from './SectionUtil';
+import { T } from './I18n';
 
 /** 一天 1440 分钟 */
 const DAY_MIN: number = 1440;
@@ -127,5 +128,33 @@ export class CoursePlan {
       return `第${o.startSection}节`;
     }
     return `第${o.startSection}-${o.endSection}节`;
+  }
+
+  /**
+   * 上课提醒的**标题**：时间前置。
+   *
+   * 为什么时间必须进标题：代理提醒/系统日历在通知中心、锁屏上默认只显示标题那一行，
+   * 正文要展开才看得到。之前标题只有「课程名 即将上课」，用户在锁屏上根本不知道几点上课
+   * （2.10.44 用户反馈「上课提醒不显示地点和时间」）。时间是无语言倾向的数字，
+   * 前缀进标题不会破坏任何语言的语序。
+   */
+  static reminderTitle(o: Occurrence): string {
+    const when: string = o.startText.length > 0 ? o.startText : CoursePlan.textOf(o.startMin);
+    return T('{0} {1} 即将上课', when, o.name);
+  }
+
+  /**
+   * 上课提醒的**正文**：地点 · 节次 · 教师。
+   *
+   * 空段整体跳过 —— 地点为空时给「地点待定」占位（不能留空，否则正文只剩一个「·」）；
+   * 教师为空（自习、体育等）时不硬塞「教师待定」，那对用户没有信息量。
+   */
+  static reminderBody(o: Occurrence): string {
+    const place: string = o.location.length > 0 ? o.location : T('地点待定');
+    const segs: string[] = [place, CoursePlan.sectionText(o)];
+    if (o.teacher.length > 0) {
+      segs.push(o.teacher);
+    }
+    return segs.join(' · ');
   }
 }

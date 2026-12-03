@@ -3,7 +3,7 @@
 **南京医科大学教务信息的鸿蒙原生客户端。** 课表、成绩、考试、学业、通知、桌面卡片，一个应用全部收齐；数据直连学校官方系统，不经过第三方服务器，完全开源、完全免费、无广告无推送。
 
 <p>
-  <a href="https://appgallery.huawei.com/app/detail?id=space.liusha.njmuhelper&channelId=SHARE&source=appshare"><img alt="version" src="https://img.shields.io/badge/version-2.10.58-005BAC"></a>
+  <a href="https://appgallery.huawei.com/app/detail?id=space.liusha.njmuhelper&channelId=SHARE&source=appshare"><img alt="version" src="https://img.shields.io/badge/version-2.10.63-005BAC"></a>
   <img alt="platform" src="https://img.shields.io/badge/HarmonyOS-NEXT%20%C2%B7%20API%2026-3C6E9F">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-4C8C4A">
 </p>
@@ -70,9 +70,30 @@ hvigorw assembleHap --mode module -p product=default
 
 ## 开源鸿蒙版
 
-`openharmony/` 是独立的 OpenHarmony 工程（版本 2.10.34-oh，功能与华为版略有差异）。
+`openharmony/` 是独立的 OpenHarmony 工程（版本 `2.10.63-oh`，与华为版同源）。
 无 HMS 依赖、用纯 OpenHarmony SDK 26 构建。构建前确认 `runtimeOS: "OpenHarmony"`、
 `minAPIVersion: 26`（纯整数，不能写 9 位编码）；签名材料需自行配置，仓库不含私钥。
+华为专有能力（实况窗 / 隐私托管 / Push / 小艺 / HDS 材质）全部按「同名同接口 + 空实现」降级，
+详见 `openharmony/README.md` 的差异表。
+
+## 适配到你自己的学校
+
+本项目与南京医科大学绑定的只有三样东西：**教务接口路径**、**字段映射**、**统一认证（CAS）参数**。
+其余（会话、缓存、卡片、多端布局、无障碍、主题）都是通用的。
+
+`skills/school-adapter-skill/` 是一份可直接交给 AI 助手使用的适配指南：
+
+| 文件 | 内容 |
+| --- | --- |
+| `SKILL.md` | 四步工作流：侦察 → 接口层 → 字段映射 → 缓存并发 |
+| `references/zf-jwglxt-api.md` | 正方教务接口清单与字段对照（`gnmkdm` / `xnm` / `xqm`） |
+| `references/sso-cas.md` | CAS 接入与 MFA 降级策略 |
+| `references/pitfalls.md` | 实战踩坑（ArkTS、分享 IPC、多端接续等） |
+| `references/checklist.md` | 上线前可勾选清单 |
+| `assets/adapter-skeleton.ts` | 适配层骨架代码（接口 + 映射 + 缓存） |
+
+用法：把 `SKILL.md` 与 `references/` 放进 AI 助手的 skills 目录，附上目标学校的课表 / 成绩 / 考试响应体，
+按流程走一遍即可。UI 层不需要改。
 
 ## 目录结构
 
@@ -84,8 +105,9 @@ NJMU-Helper/
 │   │   ├── ets/            # 接口 / 会话 / 页面 / 桌面卡片 / 多语言
 │   │   └── resources/      # 资源：颜色、图标、协议正文
 │   └── build-profile.json5 # 构建配置（signingConfigs 已清空）
-├── openharmony/            # OpenHarmony 工程（2.10.34-oh，无 HMS 依赖）
+├── openharmony/            # OpenHarmony 工程（2.10.63-oh，无 HMS 依赖）
 ├── assets/promo/           # 应用市场宣传图（手机 / 平板 / 电脑各 5 张）
+├── skills/                 # 学校适配 skill（迁到其他高校的方法与脚手架）
 ├── docs/                   # 技术方案记录
 ├── tools/                  # 构建脚本
 ├── CHANGELOG.md            # 完整更新日志

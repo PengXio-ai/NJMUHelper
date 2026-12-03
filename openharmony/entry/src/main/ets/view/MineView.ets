@@ -53,6 +53,7 @@ import { MaterialButton } from './common/MaterialButton';
 import { LoginStatusModule } from './common/LoginStatusModule';
 import { sheetBlurStyle } from '../common/SystemMaterial';
 import { I18n, T } from '../common/I18n';
+import { LogStore } from '../common/LogStore';
 
 @Component
 export struct MineView {
@@ -1411,6 +1412,7 @@ export struct MineView {
           .fontSize(18)
           .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
           .fontColor(Theme.colorOf(this.themeColor))
+          .blur(SensitiveText.blurOf(this.privacyRev))
           .maxLines(1)
         Text(T('学业总评成绩'))
           .fontSize(11)
@@ -1424,6 +1426,7 @@ export struct MineView {
           .fontSize(18)
           .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
           .fontColor($r('app.color.accent_blue'))
+          .blur(SensitiveText.blurOf(this.privacyRev))
           .maxLines(1)
         Text(T('平均绩点'))
           .fontSize(11)
@@ -2152,12 +2155,15 @@ export struct MineView {
             // 判成测试数据 —— 因此默认不显示。开启方式：关于页/登录页连点图标 5 次 + 密码。
             if (this.logEnabled) {
               Divider().color($r('app.color.divider'))
+              // ⚠ 开关必须绑 `logCollecting`（只暂停采集），**不能绑 `logEnabled`**：
+              //   绑 logEnabled 时用户点一下就把开关本身关掉 ⇒ 整段 if 变 false ⇒
+              //   「日志收集」与「日志详情」两行同时消失，再也找不到入口（只能重新连点图标 5 次）。
               SettingSwitchRow({
                 title: T('日志收集'),
                 subtitle: T('自动记录使用与联网日志，便于排查问题'),
-                isOn: this.logEnabled,
+                isOn: this.logCollecting,
                 onChange: (isOn: boolean) => {
-                  AppState.logEnabled = isOn;
+                  LogStore.collecting = isOn;
                 }
               })
               Divider().color($r('app.color.divider'))
@@ -2587,19 +2593,19 @@ export struct MineView {
         }
       })
       Divider().color($r('app.color.divider'))
-      // 9. 日志收集开关（持久化，默认开启持续收集）
-      SettingSwitchRow({
-        title: T('日志收集'),
-        subtitle: T('自动记录使用与联网日志，便于排查问题'),
-        isOn: this.logEnabled,
-        onChange: (isOn: boolean) => {
-          AppState.logEnabled = isOn;
-        }
-      })
-      Divider().color($r('app.color.divider'))
-      // 10. 日志详情（开启日志收集即可见，不再要求已登录账号）
+      // 9/10. 日志收集 + 日志详情：**与竖屏一致，只在调试模式开启后才出现**。
+      // ⚠ 此前「日志收集」开关是无条件渲染的（只有「日志详情」有条件）⇒ 平板横屏下
+      //   正式版用户也能看到「测试数据」入口，与《审核指南》3.4 的策略冲突。
       if (this.logEnabled) {
-        // 上一行的 Divider 已负责分隔；这里再补一条就是两条灰线贴在一起
+        SettingSwitchRow({
+          title: T('日志收集'),
+          subtitle: T('自动记录使用与联网日志，便于排查问题'),
+          isOn: this.logCollecting,
+          onChange: (isOn: boolean) => {
+            LogStore.collecting = isOn;
+          }
+        })
+        Divider().color($r('app.color.divider'))
         SettingRow({
           icon: '',
           title: T('日志详情'),

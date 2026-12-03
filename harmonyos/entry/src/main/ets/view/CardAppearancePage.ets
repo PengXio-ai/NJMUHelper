@@ -680,33 +680,73 @@ export struct CardAppearancePage {
    *
    * 写的是 `FormStore`（注册表文件）而不是 Preferences：卡片进程要读同一份配置，
    * 而两个进程的 Preferences 内存快照互不可见（详见 FormStore 文件头）。
+   *
+   * ⚠ 全流程必须**可验证**，否则用户只会看到「已保存」但桌面没变（2.10.44 的
+   *   「桌面卡片调整外观无效」就是这么来的）：
+   *     ① 目标卡片不在注册表 → 明说"这张卡已不在桌面"，不要装作写成功；
+   *     ② 写完**回读** `appearanceIs`，不一致就是没落盘，报错并留在本页；
+   *     ③ 推卡用 `force=true` 跳过节流，并回读 `FormRefresh.result()` ——
+   *        `updateForm` 失败原来是 fire-and-forget 被静默吞掉，用户看到"已保存"、
+   *        桌面纹丝不动，两种结果在界面上必须能区分开。
    */
-  private save(): void {
-    if (this.saving || this.formId.length === 0) {
+  private async save(): Promise<void> {
+    if (this.saving) {
+      return;
+    }
+    if (this.formId.length === 0) {
+      // 原先这里直接 return：点了没反应，用户以为按钮坏了
+      this.toast(T('没有找到要调整的卡片，请回到卡片管理页重新选择'));
       return;
     }
     this.saving = true;
     try {
       const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
       const ap: FormAppearance = { bg: this.effectiveBg(), fg: this.effectiveFg() };
+
+      // ① 目标卡片必须还在注册表里（用户可能刚在桌面上把它删了）
+      const rec: FormRecord | null = FormStore.find(ctx, this.formId);
+      if (rec === null) {
+        this.toast(T('这张卡片已不在桌面，请回到卡片管理页重新选择'));
+        this.saving = false;
+        return;
+      }
+
+      // ② 写 + 回读校验
       FormStore.setAppearance(ctx, this.formId, ap);
-      // 立刻推一次：用户改完颜色不该等系统的下一次定时刷新（最长 30 分钟）
-      FormRefresh.refreshAll('card-appearance').catch((_: Object) => {
-      });
+      if (!FormStore.appearanceIs(ctx, this.formId, ap)) {
+        this.toast(T('外观没能保存成功，请稍后重试'));
+        this.saving = false;
+        return;
+      }
+
+      // ③ 立刻推一次：用户改完颜色不该等系统的下一次定时刷新（最长 30 分钟）
+      let pushed: string = '';
+      try {
+        await FormRefresh.refreshAll('card-appearance', true);
+        pushed = FormRefresh.result();
+      } catch (e) {
+        pushed = 'fail';
+      }
+
       AppState.formEditId = '';
       AppState.formEditName = '';
-      this.getUIContext().getPromptAction().showToast({
-        message: T('已保存，桌面卡片已更新'),
-        duration: 2000
-      });
+      const parts: string[] = pushed.split('/');
+      const okCount: number = parts.length === 2 ? Number.parseInt(parts[0], 10) : -1;
+      if (pushed === 'fail' || okCount === 0) {
+        // 存下来了但没推到桌面：明确告诉用户「已保存、未生效」，别让他以为设置丢了
+        this.toast(T('外观已保存，但推送桌面失败，请回卡片管理页点「立即刷新」'));
+      } else {
+        this.toast(T('已保存，{0} 张卡片已更新', parts.length === 2 ? parts[0] : ''));
+      }
       AppState.stack.pop();
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({
-        message: T('保存失败，请稍后重试'),
-        duration: 2400
-      });
+      this.toast(T('保存失败，请稍后重试'));
     } finally {
       this.saving = false;
     }
+  }
+
+  private toast(msg: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2400 });
   }
 }

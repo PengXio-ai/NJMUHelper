@@ -26,6 +26,7 @@ import { BUNDLE_NAME } from './AppIdentity';
 import { T } from './I18n';
 import { DataStore } from './DataStore';
 import { NotifySettings } from './NotifySettings';
+import { Theme } from './ThemeUtil';
 import { Occurrence, NotifyLevel } from '../model/NotifyModels';
 import { ExamItem } from '../model/Models';
 import { PushNotifier } from './PushNotifier';
@@ -61,6 +62,13 @@ const ERR_NOT_EXIST: number = 1003500009;
 const ACTIVE_SEP: string = '\u0001';
 /** 进度条刷新间隔（分钟）：太密会撞系统频控，5 分钟的视觉步进已经够细 */
 const PROGRESS_REFRESH_MIN: number = 5;
+/**
+ * 上课最后 N 分钟改成每分钟刷新。
+ *
+ * 5 分钟步进对「剩余 45 分钟」无所谓，但「剩余 3 分钟」迟到 4 分钟才变就完全失去意义 ——
+ * 恰恰是这段时间用户最会抬头看胶囊。tick 本身是 1 分钟一次，所以逐分钟不需要额外定时器。
+ */
+const TAIL_REFRESH_MIN: number = 10;
 
 /**
  * 实况窗状态（结构化返回，**不要**让界面去解析译文子串判断语气 ——
@@ -81,10 +89,16 @@ export class LiveViewGateway {
   private static activeId: number = 0;
   /** 已降级为常驻通知（无实况窗） */
   private static fallbackOn: boolean = false;
-  /** 上次渲染时的阶段 / 分钟 / 进度，用于判断是否值得再 update 一次 */
+  /** 上次渲染时的阶段 / 分钟 / 文案，用于判断是否值得再 update 一次 */
   private static lastStage: string = '';
   private static lastRenderMin: number = -1;
-  private static lastProgress: number = -1;
+  /**
+   * 上次渲染出的**胶囊文案**（含「还有 N 分钟」）。
+   *
+   * ⚠ 必须单独记这个：进度改成「课前恒 0」之后，progress 不再随时间变，
+   *   只比 progress 会让课前的倒计时文案永久冻住（写在首帧那一刻的数字）。
+   */
+  private static lastSuffix: string = '';
 
   /** 能力探测结果缓存：tick 每分钟调一次，没必要每次走系统 IPC */
   private static probeOn: boolean = false;
@@ -196,14 +210,20 @@ export class LiveViewGateway {
     LogStore.log('实况窗', '标记不支持', reason, '7 天内不再尝试（可在设置页重新检测）');
   }
 
-  /** 点击跳转（进入课程表） */
-  private static async clickAgent(): Promise<WantAgent | undefined> {
+  /**
+   * 点击跳转：课程进课表 Tab，考试直达考试安排页。
+   *
+   * 旧实现不分场景一律 `open: 'schedule'`，考试卡点进去落在课表上，
+   * 而考试在课表里根本没有对应条目 —— 用户点了个"有响应但到错地方"的卡。
+   */
+  private static async clickAgent(kind: string): Promise<WantAgent | undefined> {
+    const page: string = kind === LiveViewPlan.KIND_EXAM ? 'exam' : 'schedule';
     try {
       return await wantAgent.getWantAgent({
         wants: [{
           bundleName: BUNDLE_NAME,
           abilityName: 'EntryAbility',
-          parameters: { 'open': 'schedule' }
+          parameters: { 'open': page }
         }],
         actionType: wantAgent.OperationType.START_ABILITY,
         requestCode: 1,
@@ -242,25 +262,41 @@ export class LiveViewGateway {
 
     const stage: string = LiveViewPlan.stageOf(target, nowMin);
     const sameCard: boolean = LiveViewGateway.activeId > 0 && LiveViewGateway.activeKey === target.key;
-    if (!sameCard && LiveViewGateway.fallbackOn && LiveViewGateway.activeKey === target.key) {
-      // 降级态：文案只在阶段变化时更新，不要每分钟重推一条通知
-      if (stage === LiveViewGateway.lastStage) {
-        return;
+    const fallbackCard: boolean = !sameCard && LiveViewGateway.fallbackOn
+      && LiveViewGateway.activeKey === target.key;
+    if (sameCard || fallbackCard) {
+      // 判据是**胶囊文案**（含剩余分钟）而不是进度：
+      // 新口径下课前进度恒 0，若拿 progress 判等，胶囊里的「还有 12 分钟」会冻在
+      // 首次渲染那一刻（旧口径进课前会一路涨，所以以前看不出这个问题）。
+      const suffix: string = LiveViewGateway.suffixOf(target, nowMin, stage);
+      const changed: boolean = stage !== LiveViewGateway.lastStage || suffix !== LiveViewGateway.lastSuffix;
+      if (!changed) {
+        return; // 阶段与文案都没变：一个字节都不用发
       }
-    }
-    if (sameCard) {
-      const progress: number = LiveViewPlan.progressOf(target, nowMin);
-      const stale: boolean = nowMin - LiveViewGateway.lastRenderMin >= PROGRESS_REFRESH_MIN;
-      if (stage === LiveViewGateway.lastStage && progress === LiveViewGateway.lastProgress) {
-        return;
-      }
-      if (stage === LiveViewGateway.lastStage && !stale) {
+      // 步进随剩余时间收紧：下课/收卷前 10 分钟逐分钟刷，其余 5 分钟。
+      // 阶段变化必须立刻更新（不能等节流），否则「上课中」会迟到最多 5 分钟才出现。
+      const step: number = LiveViewGateway.refreshStepMin(target, nowMin, stage);
+      if (stage === LiveViewGateway.lastStage && nowMin - LiveViewGateway.lastRenderMin < step) {
         return;
       }
     } else if (LiveViewGateway.activeId > 0) {
       await LiveViewGateway.stop(LiveViewGateway.activeId); // 换卡：先停旧的
     }
     await LiveViewGateway.render(target, nowMin, stage);
+  }
+
+  /**
+   * 进度刷新步进（分钟）。
+   *
+   * 课前/课后固定 5 分钟：那两个阶段胶囊文案是「还有 N 分钟」量级，逐分钟刷新只会刷系统频控。
+   * 上课中最后 `TAIL_REFRESH_MIN` 分钟改 1 分钟：这段时间的「剩余 3 分钟」必须准。
+   */
+  private static refreshStepMin(target: LiveTarget, nowMin: number, stage: string): number {
+    if (stage !== LiveStage.DURING) {
+      return PROGRESS_REFRESH_MIN;
+    }
+    const remain: number = target.endMin - nowMin;
+    return remain <= TAIL_REFRESH_MIN ? 1 : PROGRESS_REFRESH_MIN;
   }
 
   /** 实际渲染（创建或更新） */
@@ -280,8 +316,8 @@ export class LiveViewGateway {
       content: [{ text: `${suffix} · ${LiveViewGateway.lineOf(target, where)}` }],
       keepTime: KEEP_SECONDS,
       aliveTime: alive,
-      clickAction: await LiveViewGateway.clickAgent(),
-      layoutData: LiveViewGateway.layoutOf(target, progress, where)
+      clickAction: await LiveViewGateway.clickAgent(target.kind),
+      layoutData: LiveViewGateway.layoutOf(target, progress, where, stage)
     };
 
     const lv: liveViewManager.LiveView = {
@@ -308,7 +344,7 @@ export class LiveViewGateway {
       LiveViewGateway.fallbackOn = false;
       LiveViewGateway.lastStage = stage;
       LiveViewGateway.lastRenderMin = nowMin;
-      LiveViewGateway.lastProgress = progress;
+      LiveViewGateway.lastSuffix = suffix;
       DataStore.put(DataStore.KEY_NOTIFY_LV_ACTIVE, `${target.id}${ACTIVE_SEP}${target.key}`);
     } catch (e) {
       const err: BusinessError = e as BusinessError;
@@ -356,7 +392,33 @@ export class LiveViewGateway {
     return T('还有 {0} 分钟', n);
   }
 
-  private static layoutOf(t: LiveTarget, progress: number, where: string):
+  /**
+   * 进度条主题色（`#AARRGGBB` 八位，六位会被系统静默忽略）。
+   *
+   * 旧实现写死 `#FF3E7BFA`：用户把主题改成中国红/落日橙之后，实况窗里唯一一条
+   * 彩色元素还是南医蓝 —— 卡片和 App 的观感直接断开。
+   * `Theme.colorOf()` 返回 `#RRGGBB`，深色模式自动取深色档，与界面里的品牌色同源。
+   */
+  private static brandArgb(): string {
+    return `#FF${LiveViewGateway.brandRgb()}`;
+  }
+
+  /** 进度条轨道色：同色相 12% 透明度，比写死一个灰底更贴合主题 */
+  private static brandTrackArgb(): string {
+    return `#1F${LiveViewGateway.brandRgb()}`;
+  }
+
+  private static brandRgb(): string {
+    let hex: string = '#3E7BFA';
+    try {
+      hex = Theme.colorOf(Theme.current());
+    } catch (e) {
+      // 非 UI 上下文取不到 AppStorage 时保持默认蓝，不影响卡片可用性
+    }
+    return Theme.isHex(hex) ? hex.substring(1) : '3E7BFA';
+  }
+
+  private static layoutOf(t: LiveTarget, progress: number, where: string, stage: string):
     liveViewManager.ProgressLayout | liveViewManager.FlightLayout {
     if (LIVE_STYLE === 'timer') {
       return {
@@ -371,8 +433,8 @@ export class LiveViewGateway {
     return {
       layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PROGRESS,
       progress: progress,
-      color: '#FF3E7BFA',
-      backgroundColor: '#1A3E7BFA',
+      color: LiveViewGateway.brandArgb(),
+      backgroundColor: LiveViewGateway.brandTrackArgb(),
       indicatorType: liveViewManager.IndicatorType.INDICATOR_TYPE_UNDISPLAYED
     };
   }
@@ -395,12 +457,15 @@ export class LiveViewGateway {
       };
       return cap;
     }
+    // 课前没有可量的进度：让它走 indeterminate 动画，比一根一秒不动的 0% 空条更像"在等"。
+    // 上课中/已下课必须关掉 —— 旧实现恒 true，进度条已经在走，胶囊却还在无限转圈。
+    const indeterminate: boolean = stage === LiveStage.BEFORE;
     const cap: liveViewManager.ProgressCapsule = {
       type: liveViewManager.CapsuleType.CAPSULE_TYPE_PROGRESS,
       status: 1,
       max: 100,
-      progress: progress,
-      indeterminate: true,
+      progress: indeterminate ? 0 : progress,
+      indeterminate: indeterminate,
       // 非空且 <128 字符，否则整条实况窗参数校验失败
       content: suffix.length > 0 ? suffix : T('进行中')
     };
@@ -426,13 +491,15 @@ export class LiveViewGateway {
       LiveViewGateway.fallbackAlertKey = target.key;
     }
     const dayAt: Date = LiveViewGateway.dateOf(target.day);
+    const suffix: string = LiveViewGateway.suffixOf(target, nowMin, stage);
     await PushNotifier.push({
       id: PushNotifier.ID_BASE_CLASS_ONGOING,
       group: 'class',
       title: LiveViewGateway.titleOf(target, stage),
-      text: `${LiveViewGateway.suffixOf(target, nowMin, stage)} · ${LiveViewGateway.lineOf(target,
+      text: `${suffix} · ${LiveViewGateway.lineOf(target,
         target.location.length > 0 ? target.location : T('地点待定'))}`,
-      open: 'schedule',
+      // 考试卡点进去直达考试安排页（课表里没有考试条目），与实况窗口径一致
+      open: isExam ? 'exam' : 'schedule',
       ongoing: true,
       level: alert ? NotifyLevel.URGENT : NotifyLevel.SILENT,
       autoDeletedTime: new Date(dayAt.getTime() + stopMin * 60000).getTime()
@@ -442,6 +509,7 @@ export class LiveViewGateway {
     LiveViewGateway.activeKey = target.key;
     LiveViewGateway.lastStage = stage;
     LiveViewGateway.lastRenderMin = nowMin;
+    LiveViewGateway.lastSuffix = suffix;
     LogStore.log('实况窗', '降级', '常驻通知',
       `${target.name} level=${alert ? 'urgent（课前唯一载体）' : 'silent'}`);
   }
@@ -470,7 +538,7 @@ export class LiveViewGateway {
     LiveViewGateway.activeKey = '';
     LiveViewGateway.lastStage = '';
     LiveViewGateway.lastRenderMin = -1;
-    LiveViewGateway.lastProgress = -1;
+    LiveViewGateway.lastSuffix = '';
     // 一并清掉"已响过"的标记：同一个 key 下次仍可正常提示（跨天/重排时不会误判为已提示）
     LiveViewGateway.fallbackAlertKey = '';
     LogStore.log('实况窗', '降级撤销', '完成', '常驻通知已清除');
@@ -531,7 +599,7 @@ export class LiveViewGateway {
     LiveViewGateway.activeKey = '';
     LiveViewGateway.lastStage = '';
     LiveViewGateway.lastRenderMin = -1;
-    LiveViewGateway.lastProgress = -1;
+    LiveViewGateway.lastSuffix = '';
     // 已提示标记随课次一起失效：下一节课应重新判断要不要响
     LiveViewGateway.fallbackAlertKey = '';
   }
@@ -587,7 +655,7 @@ export class LiveViewGateway {
       LiveViewGateway.activeKey = '';
       LiveViewGateway.lastStage = '';
       LiveViewGateway.lastRenderMin = -1;
-      LiveViewGateway.lastProgress = -1;
+        LiveViewGateway.lastSuffix = '';
     }
   }
 

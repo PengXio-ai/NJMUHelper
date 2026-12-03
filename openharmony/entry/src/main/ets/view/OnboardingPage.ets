@@ -1,51 +1,78 @@
 /**
- * 首次启动引导（Onboarding）—— 取代原先的三步「隐私保护指引 / 开发者声明 / 账号风控提醒」。
+ * 首次启动引导（Onboarding）—— 两步：认识南依助手 → 能做什么。
  *
- * 设计意图（用户要求「聚焦应用介绍与功能介绍」）：
- *   第 1 步 认识南依助手：它是什么、数据从哪来、为什么值得装
- *   第 2 步 能做什么：6 个核心功能，两列卡片
- *   第 3 步 隐私与同意：把法律内容压成三条要点 + 协议勾选 + 两个出口
+ * 为什么从三步改成两步（2026-11-21，用户要求）：
+ *   原第 3 步「隐私与同意」与系统隐私弹窗**职责重复**：接入华为标准化隐私声明托管后，
+ *   系统在首次启动时自己会弹标准弹窗并承接同意，我们再单独占一屏讲隐私 + 画勾选框，
+ *   既违反「请勿在应用中自行实现弹窗展示隐私声明」（AGC 曾因此驳回），也让用户在
+ *   系统弹窗与我们这一屏之间来回看两遍同样的内容。**这一屏整段删掉。**
  *
- * 与旧实现的关系：
- *   - 旧 `view/PrivacyGatePage.ets` 已移出工程（归档 `.cache/backup-2.10.34/`），abc 探针确认包内已无该类；
- *   - 法律内容不再逐屏铺开，但**同意动作仍然是硬门槛**：未勾选两个协议时「同意并开始」不可点，
- *     审核要求（首次启动展示隐私政策并取得明示同意）依旧满足；
- *   - 协议全文通过 Web 加载 `rawfile/privacy.html` / `terms.html`（与「我的 → 隐私协议」同一份正文）。
+ * 但合规红线没有变：**未接托管时，用户必须在应用内有一个明确的同意入口**，
+ *   否则「同意隐私政策前不得联网/收集」这条没有落地载体。所以勾选框没有随之消失，
+ *   而是**下移到第 2 步底部**（只在未接托管 + 首次启动时出现），并成为主按钮的启用条件。
  *
- * 已接入华为「隐私声明托管服务」时：
- *   点「同意并开始」先调 `privacyManager.requestAppPrivacyConsent()`，由系统托管弹窗承接，
- *   用户同意后我们再落本地标记；接口不可用（未在 AGC 配置 / 设备不支持）时静默退回自建流程。
+ * 两步的分工：
+ *   第 1 步 认识南依助手：它是什么、数据从哪来、谁做的（含"非学校官方应用"声明）
+ *   第 2 步 能做什么：**真实界面截图**（5 张，来自应用市场宣传图素材）+ 一句说明；
+ *          未接托管时底部追加两项协议勾选。
+ *
+ * 两种进入方式（`review` 区分）：
+ *   - 首次启动（review=false）：Index 的覆盖层调用；未接托管时第 2 步是**同意硬门槛**。
+ *   - 再次查看（review=true）：从「我的 → 关于应用 → 重看新手引导」进入，纯浏览：
+ *     不写任何标记、不需要勾选，只给协议入口 + 一句「你已经同意过」，底部按钮为「完成」。
+ *
+ * 可读性口径（勿随手改小）：
+ *   - 类型阶：标题 26 Bold / 卡片标题 16 Medium / 正文 14 行高 22 / 说明 12.5 行高 18；
+ *   - 正文一律 `text_secondary`。**不用 `text_tertiary`**：浅色下它在白卡上只有 3.53:1、
+ *     在页面底色上 3.31:1，达不到 WCAG AA 的 4.5:1；`text_secondary` 是 5.81 / 5.44；
+ *   - 间距阶 4 / 8 / 12 / 16 / 18 / 24，同类元素纵向间距一致（不按视觉随手填）。
+ *
+ * 截图素材（`resources/base/media/onboard_shot_*.png`）：
+ *   由 `tools/oneoff/gen_onboarding_shots.py` 从 `南依助手poster/.../src/phone` 裁切缩放而来，
+ *   720×450（16:10）。⚠ 那批源图里姓名/学号已做过脱敏模糊，裁切起点必须避开该区域，
+ *   否则会露出一块脏灰。改图请改脚本重跑，不要手工替换单张。
  *
  * 响应式约束（踩过的坑，勿改）：
  *   - 出现 `T()` 的组件必须自带 `@StorageProp('langRev')`；
  *   - 调 `Theme.colorOf` 必须自带 `isDarkMode`；
  *   - `@Builder` 只传「第几项 / 哪个值」，文案与颜色在内部现算；
  *   - 固定高度文本一律配 `maxLines` + `TextOverflow.Ellipsis`（多语言会撑长）；
- *   - 子节点不得写在属性链之后。
+ *   - 子节点不得写在属性链之后；
+ *   - `ForEach` 的 key 必须含 `langRev`（否则切语言不重绘卡片文案）。
  */
-import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { PrivacyHosted } from '../common/PrivacyHosted';
 import { Theme } from '../common/ThemeUtil';
 import { T } from '../common/I18n';
 import { DataStore } from '../common/DataStore';
-import { AppState } from '../common/AppState';
 import { DeviceForm } from '../common/DeviceForm';
 
 /** 一个功能条目（只描述「是哪一项」，文案在 @Builder 内现算） */
 interface FeatureSpec {
-  icon: Resource;
+  shot: Resource;
   key: string;
 }
 
+/**
+ * 5 项功能，与 5 张界面截图一一对应。
+ * ⚠ 顺序与 `gen_onboarding_shots.py` 的 MAP 顺序一致（首页 → 课表 → 学业 → 资讯 → 我的）。
+ */
 const FEATURES: FeatureSpec[] = [
-  { icon: $r('app.media.calendar'), key: 'today' },
-  { icon: $r('app.media.list_square_bill'), key: 'schedule' },
-  { icon: $r('app.media.data_icon'), key: 'score' },
-  { icon: $r('app.media.exam_arrange'), key: 'exam' },
-  { icon: $r('app.media.doc_text_badge_magnifyingglass'), key: 'notice' },
-  { icon: $r('app.media.house'), key: 'widget' }
+  { shot: $r('app.media.onboard_shot_today'), key: 'today' },
+  { shot: $r('app.media.onboard_shot_schedule'), key: 'schedule' },
+  { shot: $r('app.media.onboard_shot_academic'), key: 'academic' },
+  { shot: $r('app.media.onboard_shot_notice'), key: 'notice' },
+  { shot: $r('app.media.onboard_shot_mine'), key: 'mine' }
 ];
+
+/** 类型阶（vp）：全页只从这里取值，避免各处 13 / 13.5 / 14 混着写 */
+const FS_HERO: number = 30;
+const FS_TITLE: number = 26;
+const FS_CARD_TITLE: number = 16;
+const FS_BODY: number = 14;
+const FS_CAPTION: number = 12.5;
+const LH_BODY: number = 22;
+const LH_CAPTION: number = 18;
 
 @Component
 export struct OnboardingPage {
@@ -55,31 +82,37 @@ export struct OnboardingPage {
   @StorageProp('langRev') langRev: number = 0;
   /** 主题色（品牌渐变与按钮底色） */
   @StorageProp('themeColor') themeColor: string = 'green';
-  /** 返回键广播：Index.onBackPress 自增它（@Component 收不到 onBackPress） */
+  /** 返回键广播：Index / AboutPage 自增它（@Component 收不到 onBackPress） */
   @StorageProp('gateBackTick') @Watch('onBackTick') backTick: number = 0;
-  /** 窗口档位：大屏限制正文宽度，避免一行文字拉到屏宽 */
+  /** 窗口档位：大屏限制正文宽度 / 功能卡两列 */
   @StorageProp('uiSizeClass') uiSizeClass: string = '';
   @StorageProp('uiWinW') uiWinW: number = 0;
   /** 底部安全区（px）：大屏/手势条下不能贴边 */
   @StorageProp('bottomInsetPx') bottomInsetPx: number = 0;
 
-  /** 完成回调：agreed=true 已同意；false = 暂不同意（由 Index 切到功能浏览） */
+  /** 完成回调：agreed=true 已同意；false = 暂不同意（由 Index 关掉引导层） */
   onDone: (agreed: boolean) => void = () => {
   };
+  /** 关闭回调：仅 review=true 时使用（从「关于应用」进入的再次查看） */
+  onClose: () => void = () => {
+  };
+  /** true = 再次查看模式：纯浏览，不写同意标记、不需要勾选 */
+  review: boolean = false;
 
-  /** 0 应用介绍 → 1 功能介绍 → 2 隐私与同意 */
+  /** 0 应用介绍 → 1 功能介绍（原第 3 步「隐私与同意」已删除） */
   @State step: number = 0;
-  /** 协议勾选：两项都勾才允许继续 */
+  /** 协议勾选：两项都勾才允许继续（仅非托管、非复查模式） */
   @State agreeTerms: boolean = false;
   @State agreePrivacy: boolean = false;
   /** 正在查看的文档：'' / 'terms' / 'privacy' */
   @State showDoc: string = '';
-  /** 托管弹窗进行中（防连点） */
+  /** 提交中（防连点） */
   @State consentBusy: boolean = false;
   /**
-   * 华为隐私声明托管是否可用（AGC 已配置 + 设备支持）。
-   * true  ⇒ 本页**不画勾选框**，点按钮直接拉起系统标准弹窗（华为要求：不得自行再弹一份，重复弹窗会被驳回）；
-   * false ⇒ 回落到自建的两项协议勾选。
+   * 华为隐私声明托管是否**真正接管**了同意动作（官方判定：`getAppPrivacyMgmtInfo().type === FULL_MODE`）。
+   *
+   * ⚠ hosted=true ⇒ 本页**一个同意控件都不给**（勾选框、同意按钮、主动拉起的弹窗全部不出现），
+   *   同意动作全部由系统弹窗承接；这是 AGC「应用出现两个隐私弹窗」驳回的直接整改要求。
    */
   @State hostedMode: boolean = false;
   /** 进入动画 */
@@ -88,7 +121,8 @@ export struct OnboardingPage {
   private docController: webview.WebviewController = new webview.WebviewController();
 
   aboutToAppear(): void {
-    this.hostedMode = PrivacyHosted.isHostedAvailable();
+    // 复查模式不需要知道托管是否可用：它只浏览，不发起同意
+    this.hostedMode = this.review ? false : PrivacyHosted.hostedActive();
     setTimeout(() => {
       this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseOut }, () => {
         this.enterIn = true;
@@ -96,7 +130,7 @@ export struct OnboardingPage {
     }, 30);
   }
 
-  /** 返回键：先关协议全文 → 回上一步（第 1 步时吞掉，不允许退出引导） */
+  /** 返回键：先关协议全文 → 回上一步 → 复查模式下第 1 步再返回就关闭 */
   onBackTick(): void {
     if (this.showDoc.length > 0) {
       this.showDoc = '';
@@ -104,17 +138,22 @@ export struct OnboardingPage {
     }
     if (this.step > 0) {
       this.step -= 1;
+      return;
+    }
+    if (this.review) {
+      this.onClose();
     }
   }
 
-  // ───────────────────────── 内容 ─────────────────────────
+  // ───────────────────────── 逻辑 ─────────────────────────
 
+  /** 最后一步能否继续：复查模式与托管模式都不需要勾选 */
   private canProceed(): boolean {
-    if (this.step < 2) {
+    if (this.step < 1) {
       return true;
     }
-    if (this.hostedMode) {
-      return true; // 同意动作交给系统弹窗，本页不需要勾选
+    if (this.review || this.hostedMode) {
+      return true;
     }
     return this.agreeTerms && this.agreePrivacy;
   }
@@ -124,10 +163,15 @@ export struct OnboardingPage {
       this.getUIContext().getPromptAction().showToast({ message: T('请先阅读并勾选下面两项协议') });
       return;
     }
-    if (this.step < 2) {
+    if (this.step < 1) {
       this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseInOut }, () => {
         this.step += 1;
       });
+      return;
+    }
+    // 复查模式走到最后一步：只关闭，不动任何同意状态
+    if (this.review) {
+      this.onClose();
       return;
     }
     this.finishWithConsent();
@@ -143,24 +187,27 @@ export struct OnboardingPage {
   }
 
   /**
-   * 同意出口：优先走华为标准化隐私声明托管，失败/不可用则直接落本地。
+   * 同意出口。
    *
-   * ⚠ 不能因为托管接口失败就卡住用户：未在 AGC 开启托管、或设备不支持隐私管理服务的场景很常见，
-   *   此时必须能正常完成自建协议的同意。具体回落逻辑收在 `PrivacyHosted.requestConsent`。
+   * ⚠ 托管接管时**本页根本不该走到这里** —— 第 2 步不画勾选、不画同意按钮，Index 也不会显示本页。
+   *   这里保留一条防御分支：万一被路由进来，也**不再主动拉起系统弹窗**，
+   *   只按「系统是否已签」静默落标记，绝不制造第二个弹窗。
+   * 非托管（未接托管 / 不支持 / 无网）才走自建的两项勾选同意，那是唯一合法的同意入口。
    */
   private finishWithConsent(): void {
     if (this.consentBusy) {
       return;
     }
+    if (this.hostedMode) {
+      // 托管模式：同意动作属于系统弹窗，这里只做状态同步，不弹任何东西
+      if (PrivacyHosted.isAgreedInSystem()) {
+        this.commitAgree();
+      }
+      return;
+    }
     this.consentBusy = true;
-    const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    PrivacyHosted.requestConsent(ctx).then((hosted: boolean) => {
-      // hosted=false：系统没接管（未开托管/不支持/用户拒签）→ 仍按自建流程放行，
-      // 因为本页已经要求用户勾选两项协议，同意动作本身是完整的。
-      this.commitAgree();
-    }).catch(() => {
-      this.commitAgree();
-    });
+    // 非托管：本页已要求勾选两项协议，同意动作本身完整，直接落本地标记
+    this.commitAgree();
   }
 
   private commitAgree(): void {
@@ -181,6 +228,23 @@ export struct OnboardingPage {
     return DeviceForm.bodySidePad(this.uiSizeClass, this.uiWinW, 22);
   }
 
+  /**
+   * 功能卡宽度（vp）。
+   *
+   * ⚠ 不能直接写百分比：卡宽决定图高（16:10），而**横向 Scroll 必须给固定高度**；
+   *   百分比宽度在平板上会让图高算到 360+，Scroll 高度就对不上，图会被裁一半。
+   *   这里把卡宽夹在 260~320vp：手机取 84% 内容宽并低于上限，平板上就是 320 封顶。
+   */
+  private cardW(): number {
+    const contentW: number = this.uiWinW > 0 ? this.uiWinW - this.pad() * 2 : 346;
+    return Math.min(320, Math.max(260, Math.round(contentW * 0.84)));
+  }
+
+  /** 图片高度：卡宽减左右 padding(10×2) 后按 16:10 反算 */
+  private shotH(): number {
+    return Math.round((this.cardW() - 20) / 1.6);
+  }
+
   /** 品牌渐变（浅/深两套，跟主题色走） */
   private heroColors(): Array<[ResourceColor, number]> {
     const brand: ResourceColor = Theme.colorOf(this.themeColor);
@@ -197,33 +261,54 @@ export struct OnboardingPage {
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
       Blank()
-      Text(`${this.step + 1} / 3`)
-        .fontSize(12)
-        .fontColor($r('app.color.text_tertiary'))
+      if (this.review) {
+        // 复查模式：右上角给明确的关闭出口，避免用户只能靠返回手势退出
+        Row() {
+          Image($r('app.media.xmark'))
+            .width(18)
+            .height(18)
+            .fillColor($r('app.color.text_secondary'))
+        }
+        .width(38)
+        .height(38)
+        .justifyContent(FlexAlign.End)
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => {
+          this.onClose();
+        })
+      } else {
+        Text(`${this.step + 1} / 2`)
+          .fontSize(FS_CAPTION)
+          .fontColor($r('app.color.text_secondary'))
+      }
     }
     .width('100%')
-    .padding({ left: this.pad(), right: this.pad(), top: 14, bottom: 6 })
+    .height(56)
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: this.pad() - 8, right: this.pad() - 8 })
   }
 
   @Builder
   introStep() {
     Column() {
       Image($r('app.media.splash_logo_mark'))
-        .width(84)
-        .height(84)
+        .width(76)
+        .height(76)
         .objectFit(ImageFit.Contain)
-        .margin({ top: 18, bottom: 18 })
+        .margin({ top: 10, bottom: 16 })
 
       Text(T('南依助手'))
-        .fontSize(30)
+        .fontSize(FS_HERO)
         .fontWeight(FontWeight.Bold)
+        .lineHeight(40)
         .fontColor($r('app.color.text_primary'))
         .textAlign(TextAlign.Center)
 
       Text(T('南京医科大学 · 校园助手'))
-        .fontSize(13)
+        .fontSize(FS_BODY)
+        .lineHeight(21)
         .fontColor($r('app.color.text_secondary'))
-        .margin({ top: 8 })
+        .margin({ top: 6 })
         .maxLines(2)
         .textAlign(TextAlign.Center)
 
@@ -233,16 +318,27 @@ export struct OnboardingPage {
         this.introPoint(2)
       }
       .width('100%')
-      .margin({ top: 26 })
+      .margin({ top: 22 })
       .padding(18)
       .borderRadius(18)
       .backgroundColor($r('app.color.bg_card'))
       .border({ width: 1, color: $r('app.color.divider') })
 
+      // 上架要求：必须让用户一眼看出这不是学校官方应用（与会「关于应用」页的表述同一句）
+      Text(T('本应用由学生独立开发，非学校官方应用，与校方无任何隶属或合作关系！'))
+        .fontSize(FS_CAPTION)
+        .lineHeight(LH_CAPTION)
+        .fontColor($r('app.color.text_secondary'))
+        .textAlign(TextAlign.Center)
+        .margin({ top: 18 })
+        .maxLines(3)
+
       Text(T('开源 · MIT License · 完全免费'))
-        .fontSize(11)
-        .fontColor($r('app.color.text_tertiary'))
-        .margin({ top: 16 })
+        .fontSize(FS_CAPTION)
+        .lineHeight(LH_CAPTION)
+        .fontColor($r('app.color.text_secondary'))
+        .textAlign(TextAlign.Center)
+        .margin({ top: 8 })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Center)
@@ -261,8 +357,8 @@ export struct OnboardingPage {
       Text(i === 0 ? T('课表、成绩、考试、消息，一个应用全部收齐')
         : (i === 1 ? T('数据直接来自学校官方系统，不经过第三方服务器')
           : T('没有广告、没有推送，也不会保存或上传你的密码')))
-        .fontSize(13.5)
-        .lineHeight(21)
+        .fontSize(FS_BODY)
+        .lineHeight(LH_BODY)
         .fontColor($r('app.color.text_secondary'))
         .layoutWeight(1)
         .maxLines(3)
@@ -270,66 +366,112 @@ export struct OnboardingPage {
     }
     .width('100%')
     .alignItems(VerticalAlign.Top)
-    .margin({ top: i === 0 ? 0 : 12 })
+    .margin({ top: i === 0 ? 0 : 14 })
   }
 
   @Builder
   featureStep() {
     Column() {
       Text(T('能做什么'))
-        .fontSize(24)
+        .fontSize(FS_TITLE)
         .fontWeight(FontWeight.Bold)
+        .lineHeight(34)
         .fontColor($r('app.color.text_primary'))
-        .margin({ top: 10 })
-      Text(T('六个日常最常用的场景，登录一次就都在'))
-        .fontSize(13)
+        .margin({ top: 6 })
+      Text(T('五个高频场景，登录一次就都在'))
+        .fontSize(FS_BODY)
+        .lineHeight(21)
         .fontColor($r('app.color.text_secondary'))
-        .margin({ top: 8 })
+        .margin({ top: 6 })
         .maxLines(2)
 
-      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-        ForEach(FEATURES, (f: FeatureSpec) => {
-          this.featureCard(f.key, f.icon)
-        }, (f: FeatureSpec) => f.key)
+      // 横向滑动看 5 张真实界面：右侧露出下一张的边（peek），用户自己会知道能划。
+      // ⚠ 用横向 Scroll 而不是 Swiper：Swiper 必须给固定高度，而多语言下文案行数不确定，
+      //   固定高度 + 没有 maxLines 就是"裁字"（本项目踩过的坑）。这里卡片高度随内容走，
+      //   Scroll 只给一个够用的高度上限，每段文字都已配 maxLines。
+      Scroll() {
+        Row({ space: 10 }) {
+          ForEach(FEATURES, (f: FeatureSpec) => {
+            this.featureCard(f)
+          }, (f: FeatureSpec) => `${f.key}_${this.langRev}`)
+        }
+        .padding({ right: 10 })
       }
       .width('100%')
-      .margin({ top: 20 })
+      .height(this.shotH() + 104)
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .margin({ top: 14 })
+
+      // 同意区块：只在「首次启动 + 未接托管」出现。
+      // ⚠ 删掉第 3 步后这是唯一的应用内同意入口，别再当成遗留物清理掉。
+      if (!this.review && !this.hostedMode) {
+        this.consentBlock()
+      } else if (this.review) {
+        this.docLinks()
+        Text(T('你已经同意过本应用的用户协议与隐私政策，这里可以随时回看'))
+          .fontSize(FS_CAPTION)
+          .lineHeight(LH_CAPTION)
+          .fontColor($r('app.color.text_secondary'))
+          .margin({ top: 6 })
+          .maxLines(3)
+      } else {
+        // 托管模式：同意由系统弹窗完成，这里只留协议入口，不给任何同意控件。
+        // ⚠ 文案不能写「点击下方按钮后由系统弹出」—— 本页没有那个按钮，
+        //   那样写就是承诺一个不存在的交互（审核也会当成"自行实现隐私弹窗"的痕迹）。
+        this.docLinks()
+        Text(T('隐私声明由华为应用市场统一托管，同意动作在系统弹窗中完成，这里可以随时回看协议全文'))
+          .fontSize(FS_CAPTION)
+          .lineHeight(LH_CAPTION)
+          .fontColor($r('app.color.text_secondary'))
+          .margin({ top: 6 })
+          .maxLines(3)
+      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
   }
 
   /**
-   * 功能卡：宽度用百分比 + 外部 margin 撑「两列」。
-   * ⚠ 不用 `layoutWeight` 在 Flex(wrap) 里分列 —— wrap 容器下 weight 语义与 Row 不同，会挤成一行。
+   * 功能卡：截图在上（16:10），标题与说明在下。
+   *
+   * ⚠ 卡宽略小于内容宽（84% 并夹在 260~320vp），右侧自然露出下一张一角 —— 这是
+   *   「可以横向划」的唯一提示，不用再加第二套圆点（外层已有 1/2 步骤圆点，
+   *   再加会分不清哪套管什么）。
+   * ⚠ 图高与 Scroll 高度必须**由同一个 `shotH()` 推出来**：图高变了而 Scroll 没变，
+   *   图会被裁一半；这就是不用 `aspectRatio` 的原因（拿不到它算出来的实际高度）。
    */
   @Builder
-  featureCard(key: string, icon: Resource) {
+  featureCard(f: FeatureSpec) {
     Column() {
-      Image(icon)
-        .width(24)
-        .height(24)
-        .fillColor(Theme.colorOf(this.themeColor))
-        .margin({ bottom: 10 })
-      Text(this.featureTitle(key))
-        .fontSize(14)
+      Image(f.shot)
+        .width('100%')
+        .height(this.shotH())
+        .objectFit(ImageFit.Cover)
+        .borderRadius(12)
+        .backgroundColor($r('app.color.bg_chip'))
+
+      Text(this.featureTitle(f.key))
+        .fontSize(FS_CARD_TITLE)
         .fontWeight(FontWeight.Medium)
+        .lineHeight(22)
         .fontColor($r('app.color.text_primary'))
+        .margin({ top: 10 })
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(this.featureDesc(key))
-        .fontSize(11.5)
-        .lineHeight(17)
-        .fontColor($r('app.color.text_tertiary'))
-        .margin({ top: 5 })
+
+      Text(this.featureDesc(f.key))
+        .fontSize(FS_CAPTION)
+        .lineHeight(LH_CAPTION)
+        .fontColor($r('app.color.text_secondary'))
+        .margin({ top: 4 })
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .alignItems(HorizontalAlign.Start)
-    .width('47%')
-    .height(112)
-    .padding(14)
-    .margin({ right: '3%', bottom: 12 })
+    .width(this.cardW())
+    .padding(10)
     .borderRadius(16)
     .backgroundColor($r('app.color.bg_card'))
     .border({ width: 1, color: $r('app.color.divider') })
@@ -342,16 +484,13 @@ export struct OnboardingPage {
     if (key === 'schedule') {
       return T('课程表');
     }
-    if (key === 'score') {
+    if (key === 'academic') {
       return T('成绩与学业');
-    }
-    if (key === 'exam') {
-      return T('考试安排');
     }
     if (key === 'notice') {
       return T('消息通知');
     }
-    return T('桌面卡片');
+    return T('我的');
   }
 
   private featureDesc(key: string): string {
@@ -361,97 +500,58 @@ export struct OnboardingPage {
     if (key === 'schedule') {
       return T('按周查看，支持导出与分享');
     }
-    if (key === 'score') {
+    if (key === 'academic') {
       return T('总评、绩点、学分进度');
-    }
-    if (key === 'exam') {
-      return T('倒计时与考场座位');
     }
     if (key === 'notice') {
       return T('教务通知与校园新闻');
     }
-    return T('不打开应用也能看');
+    return T('教室、考试、一卡通与设置');
   }
 
+  /**
+   * 同意区块（未接托管时唯一的合法同意入口）。
+   *
+   * 内容刻意写短：这一屏的主角是功能截图，隐私细节交给协议全文。
+   * 但「数据只在本机处理 / 密码不留存」这两条必须留 —— 那是用户决定勾不勾的依据。
+   */
   @Builder
-  privacyStep() {
+  consentBlock() {
     Column() {
-      Text(T('隐私与同意'))
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
+      Divider()
+        .strokeWidth(1)
+        .color($r('app.color.divider'))
+        .margin({ top: 4, bottom: 12 })
+
+      Text(T('开始使用前，请先阅读并同意以下两项协议'))
+        .fontSize(FS_BODY)
+        .fontWeight(FontWeight.Medium)
+        .lineHeight(21)
         .fontColor($r('app.color.text_primary'))
-        .margin({ top: 10 })
-      Text(T('开始之前，有三件事想先说清楚'))
-        .fontSize(13)
-        .fontColor($r('app.color.text_secondary'))
-        .margin({ top: 8 })
         .maxLines(2)
 
-      Column() {
-        this.privacyPoint(0)
-        this.privacyPoint(1)
-        this.privacyPoint(2)
-      }
-      .width('100%')
-      .margin({ top: 18 })
-      .padding(18)
-      .borderRadius(18)
-      .backgroundColor($r('app.color.bg_card'))
-      .border({ width: 1, color: $r('app.color.divider') })
+      this.agreeRow(0)
+      this.agreeRow(1)
 
-      if (this.hostedMode) {
-        // 托管模式：只给协议入口，同意动作交给系统标准弹窗
-        this.docLinks()
-        Text(T('点击「同意并开始使用」后，将由系统弹出华为标准隐私声明，由你确认'))
-          .fontSize(11.5)
-          .lineHeight(17)
-          .fontColor($r('app.color.text_tertiary'))
-          .margin({ top: 14 })
-          .maxLines(3)
-      } else {
-        this.agreeRow(0)
-        this.agreeRow(1)
-      }
+      Text(T('数据只在本机处理，不上传任何自有服务器；密码只用于登录学校系统，不做留存'))
+        .fontSize(FS_CAPTION)
+        .lineHeight(LH_CAPTION)
+        .fontColor($r('app.color.text_secondary'))
+        .margin({ top: 8 })
+        .maxLines(3)
 
       Text(T('教务系统对频繁登录有风控：短时间内别反复重登，密码也别在多台设备上同时用'))
-        .fontSize(11)
-        .lineHeight(17)
-        .fontColor($r('app.color.text_tertiary'))
-        .margin({ top: 14 })
+        .fontSize(FS_CAPTION)
+        .lineHeight(LH_CAPTION)
+        .fontColor($r('app.color.text_secondary'))
+        .margin({ top: 6 })
         .maxLines(3)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
   }
 
-  @Builder
-  privacyPoint(i: number) {
-    Row() {
-      Text(`${i + 1}`)
-        .fontSize(11)
-        .fontColor(Theme.onBrand())
-        .width(18)
-        .height(18)
-        .borderRadius(9)
-        .textAlign(TextAlign.Center)
-        .backgroundColor(Theme.colorOf(this.themeColor))
-        .margin({ top: 2, right: 10 })
-      Text(i === 0 ? T('成绩、课表这些数据只在本机处理，不上传到任何自有服务器')
-        : (i === 1 ? T('账号密码只用于登录学校系统，不做留存，也不做任何统计')
-          : T('你可以随时在系统设置里关闭日历等权限，或卸载应用删除全部本地数据')))
-        .fontSize(13)
-        .lineHeight(20)
-        .fontColor($r('app.color.text_secondary'))
-        .layoutWeight(1)
-        .maxLines(3)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Top)
-    .margin({ top: i === 0 ? 0 : 12 })
-  }
-
-  /** 协议勾选行：i=0 用户协议，i=1 隐私政策 */
+  /** 协议勾选行：i=0 用户协议，i=1 隐私政策（命中区整行 46vp） */
   @Builder
   agreeRow(i: number) {
     Row() {
@@ -471,11 +571,12 @@ export struct OnboardingPage {
       .height(24)
 
       Text(T('我已阅读并同意'))
-        .fontSize(13)
+        .fontSize(13.5)
         .fontColor($r('app.color.text_secondary'))
         .margin({ left: 8 })
       Text(i === 0 ? T('《用户协议》') : T('《隐私政策》'))
-        .fontSize(13)
+        .fontSize(13.5)
+        .fontWeight(FontWeight.Medium)
         .fontColor(Theme.colorOf(this.themeColor))
         .onClick(() => {
           this.showDoc = i === 0 ? 'terms' : 'privacy';
@@ -483,9 +584,8 @@ export struct OnboardingPage {
       Blank()
     }
     .width('100%')
-    .height(44)
+    .height(46)
     .alignItems(VerticalAlign.Center)
-    .margin({ top: i === 0 ? 18 : 0 })
     .onClick(() => {
       // 点击行任意位置（除协议名）也可勾选，命中区比 22vp 的圆点友好
       if (i === 0) {
@@ -500,21 +600,23 @@ export struct OnboardingPage {
     return i === 0 ? this.agreeTerms : this.agreePrivacy;
   }
 
-  /** 托管模式下的协议入口：只有链接，没有勾选框 */
+  /** 托管 / 复查模式下的协议入口：只有链接，没有勾选框 */
   @Builder
   docLinks() {
     Row() {
       Text(T('《用户协议》'))
-        .fontSize(13)
+        .fontSize(13.5)
+        .fontWeight(FontWeight.Medium)
         .fontColor(Theme.colorOf(this.themeColor))
         .onClick(() => {
           this.showDoc = 'terms';
         })
       Text(' · ')
-        .fontSize(13)
-        .fontColor($r('app.color.text_tertiary'))
+        .fontSize(13.5)
+        .fontColor($r('app.color.text_secondary'))
       Text(T('《隐私政策》'))
-        .fontSize(13)
+        .fontSize(13.5)
+        .fontWeight(FontWeight.Medium)
         .fontColor(Theme.colorOf(this.themeColor))
         .onClick(() => {
           this.showDoc = 'privacy';
@@ -522,9 +624,9 @@ export struct OnboardingPage {
       Blank()
     }
     .width('100%')
-    .height(44)
+    .height(38)
     .alignItems(VerticalAlign.Center)
-    .margin({ top: 12 })
+    .margin({ top: 8 })
   }
 
   // ───────────────────────── 底部 ─────────────────────────
@@ -532,7 +634,7 @@ export struct OnboardingPage {
   @Builder
   dots() {
     Row({ space: 6 }) {
-      ForEach([0, 1, 2], (i: number) => {
+      ForEach([0, 1], (i: number) => {
         Column()
           .width(i === this.step ? 18 : 6)
           .height(6)
@@ -546,12 +648,13 @@ export struct OnboardingPage {
   @Builder
   bottomBar() {
     Column() {
-      if (this.step === 2) {
-        Button(T('同意并开始使用'))
+      if (this.step === 1) {
+        Button(this.review ? T('完成') : T('同意并开始使用'))
           .width('100%')
           .height(48)
           .borderRadius(24)
-          .fontSize(15)
+          .fontSize(15.5)
+          .fontWeight(FontWeight.Medium)
           .fontColor(Theme.onBrand())
           .backgroundColor(Theme.colorOf(this.themeColor))
           .enabled(this.canProceed())
@@ -559,34 +662,31 @@ export struct OnboardingPage {
           .onClick(() => {
             this.next();
           })
-        Text(T('暂不同意，先看看界面'))
-          .fontSize(13)
-          .fontColor($r('app.color.text_secondary'))
-          .width('100%')
-          .textAlign(TextAlign.Center)
-          .height(44)
-          .onClick(() => {
-            this.decline();
-          })
+        if (this.review) {
+          // 复查模式不提供「暂不同意」——同意状态在首次启动时已经确定
+          Column()
+            .width('100%')
+            .height(12)
+        } else {
+          Text(T('暂不同意，先看看界面'))
+            .fontSize(FS_BODY)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .height(46)
+            .onClick(() => {
+              this.decline();
+            })
+        }
       } else {
         Row({ space: 12 }) {
-          if (this.step > 0) {
-            Button(T('上一步'))
-              .layoutWeight(1)
-              .height(46)
-              .borderRadius(23)
-              .fontSize(14)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor($r('app.color.bg_chip'))
-              .onClick(() => {
-                this.prev();
-              })
-          }
-          Button(this.step === 0 ? T('开始了解') : T('下一步'))
+          // 复查模式不是「新用户」，第一步不该叫「开始了解」
+          Button(this.review ? T('下一步') : T('开始了解'))
             .layoutWeight(1)
             .height(46)
             .borderRadius(23)
-            .fontSize(14)
+            .fontSize(FS_BODY)
+            .fontWeight(FontWeight.Medium)
             .fontColor(Theme.onBrand())
             .backgroundColor(Theme.colorOf(this.themeColor))
             .onClick(() => {
@@ -657,14 +757,12 @@ export struct OnboardingPage {
           Column() {
             if (this.step === 0) {
               this.introStep()
-            } else if (this.step === 1) {
-              this.featureStep()
             } else {
-              this.privacyStep()
+              this.featureStep()
             }
           }
           .width('100%')
-          .padding({ left: this.pad(), right: this.pad(), bottom: 18 })
+          .padding({ left: this.pad(), right: this.pad(), top: 4, bottom: 20 })
         }
         .layoutWeight(1)
         .width('100%')
@@ -675,7 +773,7 @@ export struct OnboardingPage {
         Column() {
           this.dots()
         }
-        .margin({ bottom: 12 })
+        .margin({ bottom: 14 })
 
         this.bottomBar()
         Column()

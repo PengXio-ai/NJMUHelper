@@ -1643,6 +1643,8 @@ export struct AcademicPage {
               .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
               .maxLines(1)
               .fontColor($r('app.color.brand'))
+              // 主数值字号最大（可到 40vp+）：模糊半径随字号放大，否则方块还能读出来
+              .blur(SensitiveText.blurOf(this.privacyRev) * 1.8)
             Text(this.gpaCardMode === 'overall' ? T('分')
               : (this.currentGpa() > 0 ? '/ 5.0' : ''))
               .fontSize(13)
@@ -5450,6 +5452,8 @@ export struct AcademicPage {
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor('#FFFFFF')
+        // 导出的图片同样要糊：只留一排方块，等于告诉别人"这里有几位数字"
+        .blur(SensitiveText.blurOf(this.privacyRev) * 1.4)
       Text(label)
         .fontSize(9)
         // 压在主题色渐变上：必须跟随当前色标派生，不能写死浅蓝

@@ -691,14 +691,17 @@ export class JwApi {
   /**
    * 探活：当前 HttpClient 里装的会话 Cookie 还能不能用。
    *
-   * 只请求教务最轻的一个鉴权入口（`index_initMenu.html`），**只看是否被判成登录页**，
-   * 不解析 body。这样接口改版最多导致「误判为活」，不会误判为死 —— 与方案文档 D1 同一口径。
+   * ⚠⚠⚠ 必须打**需要鉴权的查询接口**，不能打门户首页。
+   *   历史上这里请求的是 `Const.WEB_PORTAL_URL`（`https://jwpt.njmu.edu.cn`）—— 那是**公开页**，
+   *   未登录也返回 200，探活恒为 true ⇒ `SessionWarmup` 第 1 档"通过"⇒
+   *   CASTGC / 账号密码两档**永不执行**。
+   *   2026-11-28 真机实证（2.10.56 导出日志）：探活"通过"的同一秒，课表/考试/成绩/等级考/通知
+   *   5 个 POST 全部返回 200 + 空 body，前台一路"回退缓存"，界面上连"登录已过期"都不弹。
    *
-   * ⚠ 为什么必须有它：`SessionWarmup` 第 1 档原来「Cookie 非空就 return ok」，
-   *   导致页面级会话过期后**整条恢复链都不会往下走**（真机日志 2026-11-25 实证）。
-   *   有了探活，第 1 档失败才能正确落到 CASTGC / 账号密码两档。
+   * 现在改用「个人成绩」查询（`cjcx_cxXsgrcj.html`，一次返回全部记录、不需要 xnm/xqm）：
+   * 它本身就要求登录，返回空即代表子系统会话已失效。
    *
-   * ⚠ 探活本身会触发 `HttpClient.markSessionExpired()`（响应是登录页时），
+   * ⚠ 探活本身会触发 `HttpClient.markSessionExpired()`（响应是登录页或空 body 时），
    *   这是**期望行为**：上层随后重建成功会 `clearSessionExpired()` 撤掉横幅。
    *
    * @returns true = 会话可用
@@ -708,8 +711,17 @@ export class JwApi {
       return false;
     }
     try {
-      await HttpClient.get(Const.WEB_PORTAL_URL);
-      return true;
+      const res: HttpResult = await HttpClient.postForm(
+        '/jwglxt/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005',
+        {
+          '_search': 'false',
+          'queryModel.showCount': '100',
+          'queryModel.currentPage': '1',
+          'time': '0'
+        });
+      // 空响应：HttpClient 已判失效并抛 SessionExpiredError（走 catch），到不了这里；
+      // 但万一将来判定口径变了，这里再兜一次，绝不能让"空"被当成"活"。
+      return res.body.trim().length > 0;
     } catch (e) {
       // SessionExpiredError：确认已过期 → false，让上层走重建
       if (e instanceof SessionExpiredError) {
@@ -3344,11 +3356,23 @@ export class JwApi {
       await JwApi.fetchLegacyOverallCourses(courses);
     }
 
-    // ③ 两条来源都真的失败了 → 抛出去，让调用方（refreshAll / 学业页）走「保留缓存 + 补拉」。
-    //    改前这里无论成败都返回一个全 0 的 stats，页面照单全收：累计绩点变 0.00、
-    //    已修学分变 0.0、课程明细显示"教务暂未提供"，而磁盘上的旧缓存其实还在 ——
-    //    同一个页面上学期档案有数据、总成绩却是 0，就是这么来的。
-    if (!officialOk && courses.length === 0 && officialFailed && allTermFailed) {
+    // ③ 两条来源都**没给出任何数据** → 绝不能把全 0 的 stats 交给页面
+    //    （累计绩点变 0.00、已修学分变 0.0、课程明细「教务暂未提供」），磁盘上的旧缓存通常还在。
+    //
+    //    ⚠ 条件**不能**再写 `&& officialFailed && allTermFailed`：
+    //      `fetchAllTermScoreCourses` 失败时自己吞掉异常、只记一条日志，`allTermFailed` 恒为 false，
+    //      于是这个分支历史上**从来没被执行过**。
+    //      2026-11-28 真机日志就是证据：`总体成绩 — 完成 · 课程0门 核心GPA=-1`，
+    //      而学业页随后「缓存命中 · GPA=0 分类0门」，用户看到绩点被清零。
+    if (!officialOk && courses.length === 0) {
+      const cached: OverallGrades | null = JwApi.loadCachedOverallGrades();
+      if (cached !== null && cached.courses.length > 0) {
+        LogStore.log('学业', '总体成绩', '回退缓存',
+          `本次两路皆空，返回缓存 ${cached.courses.length} 门`);
+        return cached;
+      }
+      LogStore.log('学业', '总体成绩', '失败',
+        `体检单=${officialFailed ? '失败' : '空'} 明细=${allTermFailed ? '失败' : '空'}，且无缓存可回退`);
       throw new Error('总体成绩拉取失败（体检单与成绩明细均不可用）');
     }
 

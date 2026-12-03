@@ -16,8 +16,10 @@ import { I18n } from '../common/I18n';
 import { NavImmersive } from '../common/NavImmersive';
 import { NetState } from '../common/NetState';
 import { LogStore } from '../common/LogStore';
+import { CalendarReminder } from '../common/CalendarReminder';
 import { NotifyScheduler } from '../common/NotifyScheduler';
 import { PushNotifier } from '../common/PushNotifier';
+import { PushToken } from '../common/PushToken';
 import { GlassMaterial } from '../common/GlassMaterial';
 import { WallpaperTone } from '../common/WallpaperTone';
 import { Theme } from '../common/ThemeUtil';
@@ -25,6 +27,7 @@ import { NewsApi } from '../api/NewsApi';
 import { connection } from '@kit.NetworkKit';
 import { HttpClient } from '../api/HttpClient';
 import { JwApi } from '../api/JwApi';
+import { SessionWarmup } from '../common/SessionWarmup';
 import { FormRefresh } from '../form/FormRefresh';
 
 const DOMAIN = 0x0000;
@@ -82,11 +85,8 @@ export default class EntryAbility extends UIAbility {
     // ── 密码预热（越早越好，但不阻塞生命周期）──
     // 密码已迁到系统密钥库（`common/SecureCred.ets`），而 asset 的 API 全是 Promise。
     // prime() 把它读进内存镜像，之后 pwdSync() 才是同步的。
-    // ⚠ 这里不 await：onCreate 是同步生命周期，await 也拦不住页面创建（框架不等待），
-    //   真正需要"等它读完"的地方（`SessionWarmup.runBody` / `CasApi.ensureCastgc`）
-    //   会各自 await `SecureCred.ready()`。这里只负责尽早开始。
-    // 冷启动的早读点（Index 的判断、LoginView 的预填）已改成只依赖布尔标记，
-    // 所以 prime 没跑完也不会误判成"没有凭据"。
+    // ⚠ 这里不 await：onCreate 是同步生命周期，await 也拦不住页面创建（框架不等待）。
+    //   prime 未完成时 `SecureCred.pwdSync()` 会回退读老编码键，不会误判成"没有凭据"。
     SecureCred.prime().catch((): void => {
       // prime 内部已兜住所有异常，这里只是防御
     });
@@ -101,6 +101,8 @@ export default class EntryAbility extends UIAbility {
     // restore() 把上次会话（可能刚崩溃过）的日志读回内存。
     LogStore.attach(this.context);
     LogStore.restore();
+    // 提醒的日历通道需要 Context（getCalendarManager 只能用 Ability 上下文拿）
+    CalendarReminder.attach(this.context);
     // 卡片刷新需要 Context 才能读 formId 注册表（filesDir）
     FormRefresh.attach(this.context);
     // 界面语言：读取上次选择（默认跟随系统）→ 解析生效语言 → 同步系统资源语言。
@@ -114,6 +116,8 @@ export default class EntryAbility extends UIAbility {
       AppStorage.setOrCreate('privacyAgreedTick',
         (AppStorage.get<number>('privacyAgreedTick') ?? 0) + 1);
       LogStore.log('隐私', '系统弹框同意', '成功', '华为托管签署结果公共事件');
+      // 同意的那一刻补一次 Push Token 取号（未同意时 ensure() 内部直接返回，不会联网）
+      PushToken.ensure();
     });
     // 多端流转（应用接续）：从另一台设备接续过来时，恢复上次停留的 Tab 与二级页面
     this.acceptContinuation(want, launchParam);
@@ -135,9 +139,25 @@ export default class EntryAbility extends UIAbility {
         }
         if (!JwApi.USE_MOCK) {
           JwApi.lastRefreshReset();
-          JwApi.refreshAll().catch(() => {
-            // ignore
-          });
+          // 断网不是账号问题：把「连续失败 2 次」的恢复预算还回去，
+          // 否则地铁里断一次网就能把当天剩余的自愈机会全部烧掉。
+          JwApi.resetRecoverBudget();
+          if (AppState.sessionExpired) {
+            // 离线期间被判定"登录已过期"：联网后先静默重登（CASTGC 免密 → 账号密码），
+            // 不必先发一轮注定失败的请求，也不用用户自己去点「重新登录」。
+            SessionWarmup.relogin('网络恢复')
+              .then((_ok: boolean) => {
+                JwApi.refreshAll().catch(() => {
+                });
+              })
+              .catch(() => {
+                JwApi.refreshAll().catch(() => {
+                });
+              });
+          } else {
+            JwApi.refreshAll().catch(() => {
+            });
+          }
         }
       });
       // 断网：只广播状态，不发请求（此时发也只会失败并把会话判成过期）
@@ -163,6 +183,9 @@ export default class EntryAbility extends UIAbility {
       });
     }).catch(() => {
     });
+    // Push Token 取号：仅供实况窗「调测设备管理」加白用（见 common/PushToken.ets）。
+    // 未同意隐私时 ensure() 内部直接 return，不会产生任何网络请求。
+    PushToken.ensure();
     // 接续能力自检：日志里若始终没有「接续保存」，说明系统未回调 onContinue（设备/账号/开关条件不满足）
     try {
       const ver: string = AppState.appVersion;
@@ -182,6 +205,9 @@ export default class EntryAbility extends UIAbility {
     // 2.10.19 的默认值迁移：沉浸光感与底栏自动隐藏改为默认开。
     // 必须在下面两个 setOrCreate 之前跑，否则 AppStorage 拿到的还是旧值。
     DataStore.applyUiDefaultsOnce();
+    // 2.10.41：把「被选登录系统顺手改成手动重登」的账号迁回自动重登。
+    // 必须在读取 loginMode 的任何逻辑（Splash 预热 / Index / 后台任务）之前跑完。
+    DataStore.migrateLoginModeOnce();
     // 滚动时自动隐藏悬浮底栏（默认开；「我的 → 设置」里可以关）
     AppStorage.setOrCreate('navAutoHide', DataStore.navAutoHide());
     // 顶栏是否跟随滚动隐藏（默认关：只躲底栏、标题栏常显；「外观设置 → 交互」里可以打开）
@@ -276,6 +302,9 @@ export default class EntryAbility extends UIAbility {
       FormRefresh.refreshAll('foreground').catch(() => {
       });
     }
+    // Push Token 兜底补号：冷启动无网 / 首次取号失败时，每次回前台补一次
+    // （ensure 内部有 5 分钟冷却 + 已有 token 直接返回，不会频繁申请）
+    PushToken.ensure();
     // ── 回前台立即补一次会话恢复（2026-11-04）──
     // 教务会话约 30 分钟过期，而 HomeView 的 8 分钟保活定时器**在后台会被系统挂起**。
     // 于是「切出去一小时再回来」的典型场景是：会话早就没了，但保活还要等满 8 分钟
@@ -331,10 +360,15 @@ export default class EntryAbility extends UIAbility {
     // 无论发生什么都返回 AGREE：抛错会让"再次接续"直接失败
     try {
       AppState.saveContinueState();
-      const tab: string = DataStore.get(AppState.KEY_CONTINUE_TAB);
-      const route: string = DataStore.get(AppState.KEY_CONTINUE_ROUTE);
-      wantParam['continueTab'] = tab.length > 0 ? tab : '0';
+      // 从内存态取（不读磁盘）：DataStore.put 是异步合并落盘，紧接着 get 可能拿到旧值，
+      // 那会让接续过去停在首页 —— 这是历史上最难复现的一类"接续没反应"。
+      const tab: string = `${AppState.continueTabNow(0)}`;
+      const route: string = AppState.continueRouteNow();
+      wantParam['continueTab'] = tab;
       wantParam['continueRoute'] = route;
+      // `continueAt` 不在接收侧读取（接收侧用本地 `markContinuePending()` 重新打时间戳）：
+      // 跨设备时钟可能不同步，用源设备的绝对时间算 TTL 会误判过期。
+      // 保留这个键只为日志可读，接收侧不要拿它做判断。
       wantParam['continueAt'] = `${Date.now()}`;
       // 用 LogStore：hilog 只在系统日志里，App 内日志页看不到（此前"日志没有相关显示"的原因）
       LogStore.log('流转', '接续保存', 'AGREE', `tab=${tab} route=${route.length > 0 ? route : '-'}`);
@@ -464,6 +498,44 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  /**
+   * 汇总并广播顶部 / 左右安全区。
+   *
+   * 改前只广播了 `topInsetPx = TYPE_SYSTEM.topRect.height` 一个值，三个真实场景会出问题：
+   *   · **挖孔 / 刘海屏竖屏**：缺口比状态栏高一点点，页面按 topInset+60 让位仍会被切一条；
+   *   · **横屏 / 折叠屏展开**：系统栏或挖孔可能落在左右两侧（SYSTEM/CUTOUT 的 leftRect/rightRect），
+   *     改前完全没取，内容顶着侧边栏画，右侧按钮点不到 —— 正是"操作不可达"；
+   *   · **挖孔机横屏**：缺口转到侧边，此时 `cutout.topRect.height` 为 0，`leftRect.width` 才有值。
+   *
+   * 做法：**按轴向分开**取——顶部的只管顶部，侧边的只管侧边。
+   *   · topInsetPx = max(SYSTEM.topRect, CUTOUT.topRect)
+   *   · leftInsetPx / rightInsetPx = max(SYSTEM 侧边, CUTOUT 侧边)
+   *
+   * ⚠ 不能像初版那样把 `cutout.leftRect.width` 也算进 `topInsetPx`：挖孔机横屏时缺口在侧边、
+   *   顶部缺口为 0，取三者的 max 会让顶栏凭空多出 30~40px 空白（"顶栏下面莫名其妙空一截"）。
+   *   侧边量必须只走侧边键。
+   * ⚠ 也不能相加：状态栏与挖孔在竖屏下是重叠的，相加同样会多出一截。
+   */
+  private static publishInsets(system: window.AvoidArea, cutout: window.AvoidArea): void {
+    // 顶部：系统状态栏与顶部挖孔取大者（两者竖屏时重叠）
+    const nextTop: number = Math.max(system.topRect.height, cutout.topRect.height);
+    // 侧边：系统侧栏（三键导航横屏 / 折叠屏）与侧边挖孔取大者
+    const nextLeft: number = Math.max(system.leftRect.width, cutout.leftRect.width);
+    const nextRight: number = Math.max(system.rightRect.width, cutout.rightRect.width);
+    const changed: boolean = (AppStorage.get<number>('topInsetPx') ?? 0) !== nextTop
+      || (AppStorage.get<number>('leftInsetPx') ?? 0) !== nextLeft
+      || (AppStorage.get<number>('rightInsetPx') ?? 0) !== nextRight;
+    AppStorage.setOrCreate('topInsetPx', nextTop);
+    AppStorage.setOrCreate('leftInsetPx', nextLeft);
+    AppStorage.setOrCreate('rightInsetPx', nextRight);
+    // 左右安全区会吃掉窗口的可用宽度：窗口档位 / 列数 / 正文限宽都按「可用宽」算，
+    // 必须让 DeviceForm 重新测量一次，否则页面会按未扣减的宽度判"放得下两列"，
+    // 实际却被 Navigation 的 padding 挤掉 —— 表现是四段文字全变省略号。
+    if (changed) {
+      DeviceForm.measure();
+    }
+  }
+
   /** 窗口创建：加载主页面并设置沉浸式状态栏 */
   onWindowStageCreate(windowStage: window.WindowStage): void {
     // Main window is created, set main page for this ability
@@ -476,15 +548,20 @@ export default class EntryAbility extends UIAbility {
       // 供页面侧调窗口级 API（状态栏图标明暗）。只在沉浸跨阈值时用，不会每帧调。
       EntryAbility.mainWindow = mainWindow;
       const topArea: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      AppStorage.setOrCreate('topInsetPx', topArea.topRect.height);
+      const cutout0: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+      EntryAbility.publishInsets(topArea, cutout0);
       const bottomArea: window.AvoidArea =
         mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       AppStorage.setOrCreate('bottomInsetPx', bottomArea.bottomRect.height);
       mainWindow.on('avoidAreaChange', (data) => {
         if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
-          AppStorage.setOrCreate('topInsetPx', data.area.topRect.height);
+          EntryAbility.publishInsets(data.area,
+            mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT));
         } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
           AppStorage.setOrCreate('bottomInsetPx', data.area.bottomRect.height);
+        } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {
+          EntryAbility.publishInsets(
+            mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM), data.area);
         }
       });
       // 设备形态 / 窗口档位 / PC 模式：绑定主窗口并开始监听尺寸与状态变化。

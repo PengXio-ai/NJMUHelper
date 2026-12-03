@@ -27,6 +27,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { WallpaperTone } from '../common/WallpaperTone';
 import { PageHeader } from './common/UiKit';
+import { OnboardingPage } from './OnboardingPage';
 import { WallpaperFill } from './common/WallpaperFill';
 import { ChangelogCard } from './common/ChangelogCard';
 // 沉浸光感：卡片统一走 MaterialCard（材质承载层在卡片内容之下，材质生效时卡片底色/磨砂/亮边/阴影一并让出，
@@ -98,6 +99,12 @@ export struct AboutPage {
   @State debugActive: boolean = false;
   /** 「支持与交流」弹层开关（用户群 / 赞赏共用同一个半模态） */
   @State showSupportSheet: boolean = false;
+  /**
+   * 重看新手引导（整页覆盖层，不进路由栈）。
+   * 引导页是「装完就再也进不去」的一次性页面，用户想回看应用介绍或复核同意范围时没有入口；
+   * 这里给常驻入口，覆盖层内部走 review 模式：只浏览，不写任何同意状态。
+   */
+  @State showIntro: boolean = false;
   /** 弹层当前分段：0 = 加入用户群，1 = 支持作者 */
   @State supportTab: number = 0;
   /** 赞赏分段里选中的收款渠道：0 = 微信，1 = 支付宝 */
@@ -117,7 +124,7 @@ export struct AboutPage {
   }
 
   /** 应用图标连点：5 次内累计，满 5 次——
-   *  已开启对应模式 → 弹"是否退出"；未开启 → 弹密码输入 */
+   *  已开启对应模式 → 弹「日志详情 / 退出调试」；未开启 → 弹密码输入 */
   private onIconTapped(): void {
     this.iconTapCount++;
     if (this.iconTapTimer >= 0) {
@@ -128,18 +135,59 @@ export struct AboutPage {
       this.iconTapCount = 0;
     }, 3000);
     if (this.iconTapCount < 5) {
+      // 第 2 次点给一句进度提示。入口是**刻意隐藏**的（《审核指南》3.4 不许常驻日志入口），
+      // 但完全没有反馈时用户只会认为「图标点了没反应」，入口等于不存在。
+      // 只在第 2 次提示：每次都提示会在连点时连刷 4 条 toast。
+      if (this.iconTapCount === 2) {
+        this.getUIContext().getPromptAction().showToast({
+          message: T('再点 {0} 次进入调试模式', 5 - this.iconTapCount),
+          duration: 1500
+        });
+      }
       return;
     }
     this.iconTapCount = 0;
     const active: boolean = AppState.logEnabled || AppState.debugNetwork;
     if (active) {
-      // 已开启：询问是否退出（按当前生效的模式提示）——与「退出调试」红胶囊共用
-      this.confirmExitDebug();
+      // 已开启：给「看日志」与「退出」两个出口。
+      // 原来这里直接问「是否退出」——用户想在已开启状态下核对日志，
+      // 会被反问要不要退出，误点一下就把已收集的日志清空了。
+      this.showDebugActions();
     } else {
       // 未开启：弹密码输入
       this.debugPwd = '';
       this.showDebugSheet = true;
     }
+  }
+
+  /** 已开启调试时的三选：取消 / 退出调试模式 / 日志详情 */
+  private showDebugActions(): void {
+    const isLog: boolean = AppState.logEnabled;
+    const tc: string = AppStorage.get<string>('themeColor') ?? 'green';
+    this.getUIContext().getPromptAction().showDialog({
+      title: isLog ? T('日志调试已开启') : T('调试模式已开启'),
+      message: T('可查看已收集的日志详情，或退出调试模式'),
+      buttons: [
+        { text: T('取消'), color: $r('app.color.text_secondary') },
+        { text: T('退出调试模式'), color: '#DB5252' },
+        { text: T('日志详情'), color: Theme.colorOf(tc), primary: true }
+      ]
+    }).then((res) => {
+      if (res.index === 2) {
+        if (isLog) {
+          AppState.stack.pushPath({ name: Const.ROUTE_LOG });
+        } else {
+          // 只有功能浏览模式的联网调试开着、日志没开：这时没有日志可看
+          this.getUIContext().getPromptAction().showToast({ message: T('日志收集未开启') });
+        }
+      } else if (res.index === 1) {
+        AppState.logEnabled = false;
+        AppState.debugNetwork = false;
+        LogStore.clearAll(); // 退出调试：自动删除已收集日志与附件
+        this.debugActive = false;
+        this.getUIContext().getPromptAction().showToast({ message: T('已退出调试模式，日志已清除') });
+      }
+    });
   }
 
   /** 退出调试模式确认弹窗：应用图标连点 5 次 / 「退出调试」红胶囊共用入口 */
@@ -1191,6 +1239,47 @@ export struct AboutPage {
               this.supportCard()
             }
 
+            // 重看新手引导：MaterialCard 与上下卡片同一套材质参数，行内左侧标题+说明、右侧箭头
+            MaterialCard({
+              cardRadius: 16,
+              cardBg: GlassMaterial.homeCardBg($r('app.color.bg_card')),
+              cardBlur: GlassMaterial.cardBlur(),
+              cardBorderW: GlassMaterial.cardBorderWidth(),
+              cardBorderC: GlassMaterial.borderColor(),
+              cardShadow: GlassMaterial.cardShadowStyle(),
+              cardMargin: { top: 14, bottom: 12 }
+            }) {
+            Row() {
+              Column() {
+                Text(T('重看新手引导'))
+                  .fontSize(13)
+                  .fontWeight(this.fwMode === 'follow' ? FontWeight.Medium : AppearanceStore.fontWeight(FontWeight.Medium))
+                  .fontColor($r('app.color.text_primary'))
+                Text(T('应用介绍与功能介绍，随时可以再看一遍'))
+                  .fontSize(11.5)
+                  .fontColor($r('app.color.text_secondary'))
+                  .margin({ top: 4 })
+                  .maxLines(2)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Image($r('app.media.chevron_right'))
+                .width(16)
+                .height(16)
+                .fillColor($r('app.color.text_secondary'))
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+            .focusable(true)
+            .focusOnTouch(false)
+            .focusBox(Interact.ring(Theme.colorOf(this.themeColor)))
+            .clickEffect({ level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              this.showIntro = true;
+            })
+            }
+
             // 用户协议 & 隐私政策（居中，可分别查看）
             // MaterialCard 承载（居中卡片同样走材质卡；内边距挂内部内容容器、上下间距走 cardMargin）
             MaterialCard({
@@ -1294,6 +1383,16 @@ export struct AboutPage {
             AppState.stack.pop();
           }
         })
+
+        // 重看引导覆盖层：整页盖在本页之上，不进路由栈
+        if (this.showIntro) {
+          OnboardingPage({
+            review: true,
+            onClose: () => {
+              this.showIntro = false;
+            }
+          })
+        }
       }
       .width('100%')
       .height('100%')
@@ -1302,6 +1401,15 @@ export struct AboutPage {
     }
     .backgroundColor($r('app.color.bg_page'))
     .hideTitleBar(true)
+    // 重看引导开着时，系统返回只作用于覆盖层：自增 gateBackTick 由引导页自己
+    // 「先退一步、第 1 步再关」，避免一按返回就整页 pop 掉关于页
+    .onBackPressed(() => {
+      if (this.showIntro) {
+        AppStorage.setOrCreate('gateBackTick', (AppStorage.get<number>('gateBackTick') ?? 0) + 1);
+        return true;
+      }
+      return false;
+    })
     .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
     .width('100%')
     .height('100%')

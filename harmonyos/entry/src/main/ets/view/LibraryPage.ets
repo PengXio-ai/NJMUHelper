@@ -210,7 +210,12 @@ export struct LibraryPage {
     // 进页面（aboutToAppear）传 force=false：缓存还新鲜就直接用。
     // 在借/罚金属于低频变化数据，反复进出图书馆每次都打一遍接口既慢又容易触发图书馆侧风控；
     // 手动下拉 / 点刷新 / 重新登录 / 网页版返回 都传 true。
-    if (!force && this.fetchedAt > 0 && Date.now() - this.fetchedAt < CacheTtl.NORMAL_MS) {
+    //
+    // ⚠ 但"缓存新鲜"必须同时满足**已经有读者信息**才算真的可用：
+    //   从未登录成功过时，缓存里只有服务页数据（reader 为空），此时若也按 TTL 跳过，
+    //   用户进来看到的就是「请登录」且永远不会自动去登录 —— 这正是"图书馆不能自动登录"的由来。
+    const hasReader: boolean = this.readerNo.length > 0;
+    if (!force && hasReader && this.fetchedAt > 0 && Date.now() - this.fetchedAt < CacheTtl.NORMAL_MS) {
       this.loading = false;
       this.refreshing = false;
       return;
@@ -986,6 +991,7 @@ export struct LibraryPage {
             .fontSize(14)
             .fontWeight(this.weight(true))
             .fontColor($r('app.color.state_danger'))
+            .blur(SensitiveText.blurOf(this.privacyRev))
         }
         .width('100%')
         ForEach(this.fines.slice(0, 3), (f: LibFine) => {

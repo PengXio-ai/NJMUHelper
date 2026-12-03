@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "새 성적과 공지를 주기적으로 확인하고 변경 시 알림"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "다음 수업"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "남은 시간과 강의실"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "다음 수업"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "남은 시간과 강의실"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "수업 예고 · 불투명"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "오늘·내일 수업을 한눈에, 날짜를 눌러 전환 (불투명 배경, 배경화면을 따르지 않음)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "시험 카운트다운 · 불투명"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "여러 시험을 넘겨 보고 눌러서 추적할 시험 선택 (불투명 배경, 배경화면을 따르지 않음)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "오늘의 수업 · 불투명"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "오늘 수업을 표시합니다 (불투명 배경, 배경화면을 따르지 않음)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "학업 성적 · 불투명"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "GPA, 석차, 이수 학점을 표시합니다 (불투명 배경, 배경화면을 따르지 않음)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "이번 주 시간표 · 불투명"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "7일 수업 한눈에 보기 (불투명 배경, 배경화면을 따르지 않음)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "다음 수업 · 불투명"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "현재 또는 다음 수업의 시간과 강의실 (불투명 배경, 배경화면을 따르지 않음)"
     }
   ]
 }

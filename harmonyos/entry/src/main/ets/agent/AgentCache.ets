@@ -91,6 +91,26 @@ export class AgentCache {
     AgentCache.memo.clear();
   }
 
+  /**
+   * 某缓存键的写入时间（毫秒）；`0` = 无戳（用 `put` 写的键，或从没写过）。
+   *
+   * 给回答自检用：`AgentVerify` 要靠它判断「这份课表是三天前的还是三周前的」。
+   * ⚠ 只读分键戳，不碰全局戳 —— 全局戳会被任意一次写缓存刷新，
+   *   拿它判断课表新鲜度会把「刚写了成绩」误当成「课表刚更新」。
+   */
+  static stampOf(key: string): number {
+    try {
+      const raw: string = DataStore.cacheStamp(key);
+      if (raw.length === 0) {
+        return 0;
+      }
+      const n: number = Number.parseInt(raw, 10);
+      return isNaN(n) || n < 0 ? 0 : n;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   // ────────────────────────── 各业务形态 ──────────────────────────
 
   /**

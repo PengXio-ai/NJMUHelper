@@ -65,6 +65,7 @@ import { T } from '../common/I18n';
 import { briefTitle } from '../common/NoticeText';
 import { SchoolCalendar } from '../common/SchoolCalendar';
 import { FormRefresh } from '../form/FormRefresh';
+import { AgentEntry } from './common/AgentEntry';
 
 /** 下一次非今日课的预告（首页课程无课时展示） */
 /** 校园服务两张卡的间距（vp） */
@@ -91,6 +92,8 @@ interface NextFutureCourse {
   timeRange: string;
   /** 月日（如 "8月12日"），用于卡片显示具体日期 */
   dateLabel: string;
+  /** 相对今天的天数：0=今天（点击后今日课表停在今天） */
+  dayOffset: number;
 }
 
 /**
@@ -853,7 +856,8 @@ export struct HomeView {
             weekdayLabel: Const.WEEK_SHORT[w - 1],
             weekTag: T('本周'),
             timeRange: SectionUtil.rangeTextCurrent(c.startSection, c.endSection),
-            dateLabel: DateUtil.formatCn(dt)
+            dateLabel: DateUtil.formatCn(dt),
+            dayOffset: DateUtil.diffDays(new Date(), dt)
           };
         }
       }
@@ -868,7 +872,8 @@ export struct HomeView {
               weekdayLabel: Const.WEEK_SHORT[w - 1],
               weekTag: `第 ${wk} 周`,
               timeRange: SectionUtil.rangeTextCurrent(c.startSection, c.endSection),
-              dateLabel: DateUtil.formatCn(dt)
+              dateLabel: DateUtil.formatCn(dt),
+              dayOffset: DateUtil.diffDays(new Date(), dt)
             };
           }
         }
@@ -1274,6 +1279,40 @@ export struct HomeView {
       .layoutWeight(1)
 
       Blank()
+
+      // 南依助手入口：问候语右侧一个小圆图标。
+      // ⚠ 视觉是我们的 SVG，**点击接收方是官方 `AgentEntry`**（内部 FunctionComponent）——
+      //   官方组件的外形只有 CIRCLE / CAPSULE / ICON_ABOVE_TITLE 三档，换不掉它自己的图标，
+      //   所以叠一层：底层 SVG 负责好看，上层官方组件负责「点一下由系统拉起小艺」。
+      //   官方组件不可用（未配 agentId / 非手机平板 / 系统前置态不满足）时它自己不渲染，
+      //   这时点击落到外层 Stack —— 只给一句说明，绝不假装能用。
+      Stack() {
+        Image($r('app.media.ic_agent'))
+          .width(22)
+          .height(22)
+          .objectFit(ImageFit.Contain)
+          .fillColor(Theme.colorOf(this.themeColor))
+          .hitTestBehavior(HitTestMode.None)
+        AgentEntry({ entryMode: 'icon' })
+      }
+      .width(40)
+      .height(40)
+      .borderRadius(20)
+      .backgroundColor(this.subBg($r('app.color.bg_chip')))
+      .alignContent(Alignment.Center)
+      .margin({ left: 8 })
+      .onClick(() => {
+        // 正常路径点击被上层官方组件吃掉，走不到这里。能走到这里只有两种「进不去小艺」的局面：
+        //  ① `Const.AGENT_ID` 为空 —— 还没从平台取到智能体 ID（2.10.46 起已填，属兜底）；
+        //  ② 探测判定不可用 —— 非手机平板，或系统前置态不满足
+        //     （未登录华为账号 / 未同意小艺隐私协议 / 无网）。
+        // ② 里「无网」是可以再试一次的，所以文案区分开：别把可恢复的说成不可恢复。
+        if (Const.AGENT_ID.length === 0) {
+          this.getUIContext().getPromptAction().showToast({ message: T('南依助手智能体还没接通') });
+          return;
+        }
+        this.getUIContext().getPromptAction().showToast({ message: T('小艺暂时打不开，请稍后再试') });
+      })
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
@@ -1411,16 +1450,12 @@ export struct HomeView {
               .justifyContent(FlexAlign.Center)
             }
             .width('100%')
-            // 点击「下次课」子卡：跳转课程表并自动打开该课的课程详情
-            // （ScheduleView aboutToAppear 消费 AppState.pendingCourse）
+            // 点击「下次课」子卡：进今日课表并**直接翻到那一天**
+            // （那节课不在今天，落在今天这一页只会显示"今日无课"，等于没跳）
             .onClick(() => {
-              if (this.nextFutureCourse !== null) {
-                AppState.pendingCourse = this.nextFutureCourse.course;
-                // 广播 tick：课程表页已被 Tabs 保活（aboutToAppear 不再触发），靠 @Watch 消费
-                AppStorage.setOrCreate<number>('pendingCourseTick',
-                  (AppStorage.get<number>('pendingCourseTick') ?? 0) + 1);
-              }
-              this.onSwitchTab(1);
+              AppState.todayScheduleDayOffset = this.nextFutureCourse !== null
+                ? this.nextFutureCourse.dayOffset : 0;
+              AppState.stack.pushPath({ name: Const.ROUTE_TODAY_SCHEDULE });
             })
             }
           }
@@ -1509,15 +1544,11 @@ export struct HomeView {
               .justifyContent(FlexAlign.Center)
             }
             .width('100%')
-            // 点击「下次课」子卡：跳转课程表并自动打开该课的课程详情（同上一分支）
+            // 点击「下次课」子卡：进今日课表并直接翻到那节课所在的那天（同上一分支）
             .onClick(() => {
-              if (this.nextFutureCourse !== null) {
-                AppState.pendingCourse = this.nextFutureCourse.course;
-                // 广播 tick：课程表页已被 Tabs 保活（aboutToAppear 不再触发），靠 @Watch 消费
-                AppStorage.setOrCreate<number>('pendingCourseTick',
-                  (AppStorage.get<number>('pendingCourseTick') ?? 0) + 1);
-              }
-              this.onSwitchTab(1);
+              AppState.todayScheduleDayOffset = this.nextFutureCourse !== null
+                ? this.nextFutureCourse.dayOffset : 0;
+              AppState.stack.pushPath({ name: Const.ROUTE_TODAY_SCHEDULE });
             })
             }
           }
@@ -1606,16 +1637,11 @@ export struct HomeView {
         }
           .width('100%')
           .alignItems(VerticalAlign.Top)
-          // 点击「下一节课」主体：跳课程表并打开对应课程详情（与下方「下次课」子卡同语义）；
-          // 今日课程已结束（nextClass 为空）时仅切 tab
+          // 点击「下一节课」主体：进今日课表（这节就是今天那一页里正在上 / 即将上的课），
+          // 不再切到整周课表弹详情 —— 用户想看的首先是"今天剩下什么课"。
           .onClick(() => {
-            if (this.nextClass !== null) {
-              AppState.pendingCourse = this.nextClass.course;
-              // 广播 tick：课程表页已被 Tabs 保活（aboutToAppear 不再触发），靠 @Watch 消费
-              AppStorage.setOrCreate<number>('pendingCourseTick',
-                (AppStorage.get<number>('pendingCourseTick') ?? 0) + 1);
-            }
-            this.onSwitchTab(1);
+            AppState.todayScheduleDayOffset = 0;
+            AppState.stack.pushPath({ name: Const.ROUTE_TODAY_SCHEDULE });
           })
         }
       }
@@ -2039,6 +2065,8 @@ export struct HomeView {
               .fontSize(this.campusBigSize(kind))
               .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
               .fontColor(this.campusValueColor(kind))
+              // 27vp 大字：模糊半径按 1.8 倍放大，否则方块还能数出位数
+              .blur(SensitiveText.blurOf(this.privacyRev) * 1.8)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)

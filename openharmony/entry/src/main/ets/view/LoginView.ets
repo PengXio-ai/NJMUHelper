@@ -33,6 +33,7 @@ import { materialAvailable, sheetBlurStyle } from '../common/SystemMaterial';
 import { MaterialCardLayer } from './common/MaterialCarrier';
 import { LogStore } from '../common/LogStore';
 import { DEVELOPER_DECLARATION, DeclarationSection, RISK_POINTS } from '../common/PrivacyText';
+import { PrivacyHosted } from '../common/PrivacyHosted';
 import { Theme } from '../common/ThemeUtil';
 import { AppearanceStore } from '../common/AppearanceStore';
 import { LoginResult } from '../model/Models';
@@ -160,7 +161,7 @@ export struct LoginView {
     // 南医大原生 CAS 换 ST 已失效，唯一可靠入口是网页登录（WebView 自动填号 + 自动点登录），
     // 故自动重登直接打开网页登录，不再走必然失败的原生 doLogin()。
     if (this.autoRelogin) {
-      const autoAcct: string = SecureCred.accountSync();
+      const autoAcct: string = DataStore.get(DataStore.KEY_AUTO_ACCOUNT);
       const autoPwd: string = SecureCred.pwdSync();
       if (autoAcct.length > 0 && autoPwd.length > 0) {
         this.account = autoAcct;
@@ -367,10 +368,25 @@ export struct LoginView {
    * 服务端要求验证码时，才把验证码图片推给用户输入后重试。
    */
   private async doLogin(): Promise<void> {
-    // 必须先同意隐私协议
+    // 必须先同意隐私协议。
+    // ⚠ 2.10.38（AGC 驳回「应用出现两个隐私弹窗」）：
+    //   托管接管时**任何路径都不许再拉起隐私弹窗**——系统首次启动已弹过一次并承接了同意，
+    //   我们这里再 `requestAppPrivacyConsent()` 一次，用户就会看到第二个弹窗（哪怕标题一样）。
+    //   所以托管模式只做「读系统签署状态」：签过就补本地标记继续，没签就提示并返回，
+    //   把"要不要再问一次"交给系统（官方明确：撤销同意后重开应用由系统负责重弹）。
     if (!DataStore.isPrivacyAgreed()) {
-      this.showPrivacy = true;
-      return;
+      if (PrivacyHosted.hostedActive()) {
+        if (!PrivacyHosted.isAgreedInSystem()) {
+          this.getUIContext().getPromptAction().showToast({
+            message: T('请先在系统弹窗中阅读并同意隐私声明'), duration: 2600
+          });
+          return;
+        }
+        DataStore.setPrivacyAgreed();
+      } else {
+        this.showPrivacy = true;
+        return;
+      }
     }
     // 首次登录：未设置重登方式时默认使用"自动重登"（用户可在登录卡片下方的固定入口随时更改）
     if (DataStore.getLoginMode().length === 0) {
@@ -613,18 +629,18 @@ export struct LoginView {
     return this.loginSystem === 'service' ? T('统一身份认证') : T('教务系统直登');
   }
 
-  /** 切换登录系统（service=统一身份认证 CAS / original=教务系统 RSA 直登），切换后实时刷新显示
-   *  重登方式联动：统一认证（service）默认手动重登（教务会话不可持久化，靠 CASTGC 静默桥接）；
-   *  教务直登（original）默认自动重登（保存的账号密码自动登录）。 */
+  /** 切换登录系统（service=统一身份认证 CAS / original=教务系统 RSA 直登），切换后实时刷新显示。
+   *
+   * ⚠ 2.10.41：**不再联动改写「重登方式」**。
+   *   旧逻辑选「统一身份认证」就把 loginMode 改成 legacy（手动重登），而 legacy 会让
+   *   `SessionWarmup` 与 `autoRecoverIfNeeded` 全部跳过 —— 偏偏 CASTGC 免密桥接就在
+   *   SessionWarmup 里，等于为了"统一认证会话不可持久化"把唯一能自动登录的路关掉了。
+   *   用户看到的现象：每次冷启动 / 断网恢复后都要自己点一次重新登录。
+   *   重登方式现在只由用户在「更改重登方式」里显式选择。 */
   private setLoginSystem(system: string): void {
     this.loginSystem = system;
     DataStore.put(DataStore.KEY_LOGIN_SYSTEM, system);
-    if (system === 'service') {
-      // 统一身份认证登录：手动重登（冷启动用 CASTGC 从统一认证重新桥接教务系统）
-      DataStore.setLoginMode('legacy');
-      this.loginMode = 'legacy';
-    } else {
-      // 教务直登：自动重登（保存的账号密码自动登录教务系统）
+    if (DataStore.getLoginMode().length === 0) {
       DataStore.setLoginMode('auto');
       this.loginMode = 'auto';
     }
@@ -642,10 +658,13 @@ export struct LoginView {
     }).then((res: promptAction.ActionMenuSuccessResponse) => {
       if (res.index === 0) {
         DataStore.setLoginMode('auto');
+        DataStore.setLoginModeExplicit();
         this.loginMode = 'auto';
         this.getUIContext().getPromptAction().showToast({ message: T('已切换为自动重登') });
       } else if (res.index === 1) {
         DataStore.setLoginMode('legacy');
+        // 显式选择：以后的一次性迁移不许再把这条改回 auto
+        DataStore.setLoginModeExplicit();
         this.loginMode = 'legacy';
         this.getUIContext().getPromptAction().showToast({ message: T('已切换为手动重登') });
       }
@@ -2054,7 +2073,7 @@ export struct LoginView {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
 
-        // 底部操作行：上一步（回隐私协议）+ 我已知晓 —— 固定，不参与滚动
+        // 底部操作行：上一步（看协议全文）+ 我已知晓 —— 固定，不参与滚动
         Row() {
           Button(T('上一步'))
             .fontSize(14)
@@ -2065,6 +2084,12 @@ export struct LoginView {
             .borderRadius(20)
             .onClick(() => {
               this.showDeclaration = false;
+              // ⚠ 2.10.38：托管模式下**不得再弹自建隐私弹窗**（系统已承接同意，重复弹窗即违规）。
+              //   这里退化成"只看协议全文"，进二级页而不是半模态同意面板。
+              if (PrivacyHosted.hostedActive()) {
+                AppState.stack.pushPath({ name: Const.ROUTE_PRIVACY });
+                return;
+              }
               // 稍作停顿再弹隐私协议，避免两个半模态转场重叠
               setTimeout(() => {
                 this.showPrivacy = true;

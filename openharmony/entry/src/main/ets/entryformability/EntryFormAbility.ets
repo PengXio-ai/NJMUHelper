@@ -19,7 +19,9 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DataStore } from '../common/DataStore';
 import { I18n, T } from '../common/I18n';
 import { buildFormData, nextRefreshMinutes } from '../form/FormDataBuilder';
-import { FormPayload, FormSize, FormValue, sizeOf, toPayloadMap } from '../form/FormModel';
+// 外观契约与解析都在 FormModel：EntryFormAbility 与 FormRefresh 共用同一份，口径不会分叉
+import { FormAppearance, FormPayload, FormSize, FormValue, NO_APPEARANCE,
+  ResolvedAppearance, resolveAppearance, sizeOf, toPayloadMap } from '../form/FormModel';
 import { FormStore, FormRecord } from '../form/FormStore';
 
 const TAG: string = 'EntryFormAbility';
@@ -30,6 +32,38 @@ const NEXT_REFRESH_FALLBACK: number = 5;
 const FORM_VISIBLE: number = 1;
 /** 课程预告卡的名字（轮播有固定 3 档，其它卡的 view 是「第几场」语义） */
 const CARD_CLASS_PREVIEW: string = 'class_preview_2x2';
+
+/**
+ * 系统下发的反色色值（`HOST_BG_INVERSE_COLOR_KEY` 的内容）。
+ *
+ * SDK 里该 key 的注释只给了示例 `"#FF000000"`，而实际机型下发的是这个结构体，
+ * 两种形态都存在（不同 API 版本 / 不同 Launcher）。这里按联合形态读，
+ * 两个字段都取不到的场合一律当「没下发」——**宁可退回不透明卡底，也不要盲涂白字**。
+ */
+interface HostInverseColor {
+  /** 反色后的主文字色，#RRGGBB 或 #AARRGGBB */
+  mTextColor?: string;
+  /** 壁纸类型（本应用不用，仅为对齐系统结构） */
+  mWallpaperType?: number;
+}
+
+/** #RRGGBB / #AARRGGBB 是否是可用色值（长度与十六进制都要对，防把 "{}" 这种脏值涂上去） */
+function isColor(v: string): boolean {
+  if (v.length !== 7 && v.length !== 9) {
+    return false;
+  }
+  if (v.charAt(0) !== '#') {
+    return false;
+  }
+  for (let i: number = 1; i < v.length; i++) {
+    const c: string = v.charAt(i);
+    const digit: boolean = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (!digit) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export default class EntryFormAbility extends FormExtensionAbility {
   private initDone: boolean = false;
@@ -74,19 +108,67 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   /**
+   * 取系统建议的反色主文字色（背板透明卡片专用）。
+   *
+   * 两种下发形态都要吃：
+   *  · 结构体 `{ mTextColor: '#FFFFFFFF', mWallpaperType: n }`（真机实测形态）
+   *  · 纯字符串 `'#FFFFFFFF'`（SDK 注释里的示例形态）
+   * 取不到 / 格式不对一律返回空串，卡片页据此**保持不透明卡底**——
+   * 这是整个透明卡片方案的降级闸门，不能省。
+   */
+  private textColorOf(params: Record<string, Object> | undefined): string {
+    if (params === undefined || params === null) {
+      return '';
+    }
+    try {
+      const raw: Object | undefined = params[formInfo.FormParam.HOST_BG_INVERSE_COLOR_KEY];
+      if (raw === undefined || raw === null) {
+        return '';
+      }
+      if (typeof raw === 'string') {
+        const s: string = raw as string;
+        return isColor(s) ? s : '';
+      }
+      if (typeof raw === 'object') {
+        const info: HostInverseColor = raw as HostInverseColor;
+        const c: string | undefined = info.mTextColor;
+        if (c !== undefined && typeof c === 'string' && isColor(c as string)) {
+          return c as string;
+        }
+      }
+    } catch (e) {
+      // 结构不符（旧机型下发别的类型）→ 当没下发
+    }
+    return '';
+  }
+
+  /**
    * 装配一份一定可用的下发数据。
    * 数据链（学期/课表/配色/下一节课）任何一步抛异常都退化为最小 payload，
    * 卡片仍会画出标题与空态，而不是白屏。
+   *
+   * @param ap 这张卡的**用户自定义外观**（注册表里的 ap；没设置过传 NO_APPEARANCE）
    */
   private payloadOf(view: number, size: FormSize, page: number = 0,
-    cardName: string = ''): Record<string, FormValue> {
+    cardName: string = '', textColor: string = '',
+    ap: FormAppearance = NO_APPEARANCE): Record<string, FormValue> {
     const dark: boolean = this.isDark();
     const safeSize: FormSize = size === 'unknown' ? '2*2' : size;
+    // 外观在这里一次性算清：非法色串（用户手输 `#12`）当场清成空串，
+    // 不留给卡片侧 —— 卡片收到非法 backgroundColor 不报错，而是把整张卡画成透明。
+    // 解析逻辑与 FormRefresh 共用 FormModel.resolveAppearance，避免两处口径分叉。
+    const look: ResolvedAppearance = resolveAppearance(cardName, ap, textColor);
+    const solid: boolean = look.solid;
+    const bg: string = look.bg;
+    const effTc: string = look.textColor;
     let payload: FormPayload;
     try {
       // cardName 只用来裁掉这张卡不读的数据块（考试卡不必解析课表、课程卡不必解析成绩），
       // 是「点一下卡片箭头多久能看到变化」的主要开销所在
-      payload = buildFormData({ view: view, page: page, size: safeSize, isDark: dark, cardName: cardName });
+      payload = buildFormData({
+        view: view, page: page, size: safeSize, isDark: dark, cardName: cardName,
+        textColor: effTc, cardBg: bg, solid: solid
+      });
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'buildFormData failed: %{public}s', JSON.stringify(e));
       payload = new FormPayload();
@@ -94,6 +176,10 @@ export default class EntryFormAbility extends FormExtensionAbility {
       payload.isDark = dark;
       payload.view = view;
       payload.page = page;
+      // 反色必须一起兜底：漏了它，异常路径下卡片会退回不透明底（不会白屏，但会突然变实）
+      payload.textColor = effTc;
+      payload.cardBg = bg;
+      payload.solid = solid;
       // 兜底文案（卡片页拿不到 T()，这里能用就用）
       try {
         payload.lblClassPreview = '课程预告';
@@ -134,14 +220,23 @@ export default class EntryFormAbility extends FormExtensionAbility {
     });
   }
 
-  /** 推送一张卡片（统一入口，带日志与兜底） */
+  /**
+   * 推送一张卡片（统一入口，带日志与兜底）。
+   *
+   * @param ap 该卡的注册表外观记录。调用方手里通常已经有 `FormRecord`，
+   *   直接 `apOfRec(rec)` 传进来即可 —— **不要让本方法自己去读盘**：
+   *   push 处在「点一下卡片多久有反应」的关键路径上，多一次 `registry.json` 反序列化
+   *   就是肉眼可见的一次卡顿。
+   */
   private push(formId: string, view: number, size: FormSize, reason: string, page: number = 0,
-    cardName: string = ''): void {
+    cardName: string = '', textColor: string = '',
+    ap: FormAppearance = NO_APPEARANCE): void {
     if (formId.length === 0) {
       return;
     }
     try {
-      const data: Record<string, FormValue> = this.payloadOf(view, size, page, cardName);
+      const data: Record<string, FormValue> =
+        this.payloadOf(view, size, page, cardName, textColor, ap);
       formProvider.updateForm(formId, formBindingData.createFormBindingData(data))
         .then(() => {
           hilog.info(DOMAIN, TAG, 'push ok: %{public}s (%{public}s)', formId, reason);
@@ -182,12 +277,33 @@ export default class EntryFormAbility extends FormExtensionAbility {
     return rec.page;
   }
 
+  /** 记录的反色（老注册表没有 tc 字段 → 空串＝没下发过，卡片保持不透明） */
+  private tcOfRec(rec: FormRecord | null): string {
+    if (rec === null || rec.tc === undefined) {
+      return '';
+    }
+    return rec.tc;
+  }
+
+  /**
+   * 记录里的外观（老注册表没有 ap 字段 → 返回空外观 = 用默认配色）。
+   * 只读取已拿到的 rec，不读盘 —— push 在热路径上，见 {@link push} 的说明。
+   */
+  private apOfRec(rec: FormRecord | null): FormAppearance {
+    if (rec === null || rec.ap === undefined || rec.ap === null) {
+      return NO_APPEARANCE;
+    }
+    return rec.ap;
+  }
+
   onAddForm(want: Want): formBindingData.FormBindingData {
     const view: number = 0;
     let size: FormSize = '2*2';
     let formId: string = '';
     // 卡片名要在 try 外拿到：payloadOf 用它做按卡裁剪（try 里声明会出作用域）
     let name: string = '';
+    // 反色同理：try 里失败也要有值可用（空串＝不透明卡底，安全方向）
+    let textColor: string = '';
     try {
       this.ensureInit();
       formId = this.param(want, formInfo.FormParam.IDENTITY_KEY);
@@ -196,6 +312,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
       if (size === 'unknown') {
         size = '2*2';
       }
+      textColor = this.textColorOf(want.parameters);
       if (formId.length > 0) {
         const rec: FormRecord = {
           id: formId,
@@ -203,17 +320,18 @@ export default class EntryFormAbility extends FormExtensionAbility {
           size: size,
           view: 0,
           page: 0,
+          tc: textColor,
           addedAt: Date.now()
         };
         FormStore.upsert(this.context, rec);
       }
-      hilog.info(DOMAIN, TAG, 'onAddForm %{public}s name=%{public}s size=%{public}s',
-        formId, name, size);
+      hilog.info(DOMAIN, TAG, 'onAddForm %{public}s name=%{public}s size=%{public}s tc=%{public}s',
+        formId, name, size, textColor.length > 0 ? textColor : '(none)');
     } catch (e) {
       // 注册表写失败也要把卡片渲染出来
       hilog.error(DOMAIN, TAG, 'onAddForm setup failed: %{public}s', JSON.stringify(e));
     }
-    const data: Record<string, FormValue> = this.payloadOf(view, size, 0, name);
+    const data: Record<string, FormValue> = this.payloadOf(view, size, 0, name, textColor);
     if (formId.length > 0) {
       // 首次加卡就排好下一次系统刷新，否则卡片会一直停在添加时的内容
       this.arm(formId, -1);
@@ -221,12 +339,26 @@ export default class EntryFormAbility extends FormExtensionAbility {
     return formBindingData.createFormBindingData(data);
   }
 
-  onUpdateForm(formId: string): void {
+  /**
+   * 系统定时刷新：wantParams 里带最新反色（壁纸换了之后系统会在这里下发新值）。
+   * 所以这条路径必须**优先用新值**，并把变化写回注册表 —— 否则换了壁纸之后，
+   * 卡片仍按旧反色着色，在深色壁纸上会变成"黑底黑字"。
+   */
+  onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
     this.ensureInit();
     // 注册表一读一用：之前 view/size 各查一次，等于一次刷新读 3 遍磁盘
     const rec: FormRecord | null = FormStore.find(this.context, formId);
+    const fresh: string = this.textColorOf(wantParams);
+    let tc: string = this.tcOfRec(rec);
+    if (fresh.length > 0 && fresh !== tc) {
+      tc = fresh;
+      if (rec !== null) {
+        rec.tc = fresh;
+        FormStore.upsert(this.context, rec);
+      }
+    }
     this.push(formId, this.viewOfRec(rec), this.sizeOfRec(rec), 'timer', this.pageOfRec(rec),
-      this.nameOfRec(rec));
+      this.nameOfRec(rec), tc, this.apOfRec(rec));
   }
 
   /**
@@ -245,7 +377,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
       }
     }
     this.push(formId, this.viewOfRec(rec), size === 'unknown' ? this.sizeOfRec(rec) : size, 'resize',
-      this.pageOfRec(rec), this.nameOfRec(rec));
+      this.pageOfRec(rec), this.nameOfRec(rec), this.tcOfRec(rec), this.apOfRec(rec));
   }
 
   /**
@@ -273,7 +405,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
         const rec: FormRecord | undefined = index.get(formId);
         const hit: FormRecord | null = rec === undefined ? null : rec;
         this.push(formId, this.viewOfRec(hit), this.sizeOfRec(hit), 'visible', this.pageOfRec(hit),
-          this.nameOfRec(hit));
+          this.nameOfRec(hit), this.tcOfRec(hit), this.apOfRec(hit));
       }
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'onChangeFormVisibility failed: %{public}s', JSON.stringify(e));
@@ -341,8 +473,12 @@ export default class EntryFormAbility extends FormExtensionAbility {
     let page: number = 0;
     let size: FormSize = '2*2';
     let name: string = '';
+    // 反色从注册表里带出来：这条路径（点卡片箭头 / 刷新）拿不到 wantParams，
+    // 不带上就会把透明卡推成不透明底，用户看到的是「点一下卡片就变实了」
+    let tc: string = '';
     const rec: FormRecord | null = FormStore.edit(this.context, formId, (r: FormRecord): boolean => {
       name = r.name === undefined ? '' : r.name;
+      tc = r.tc === undefined ? '' : r.tc;
       size = this.sizeOfRec(r);
       const curView: number = r.view === undefined ? 0 : r.view;
       const curPage: number = r.page === undefined ? 0 : r.page;
@@ -388,7 +524,9 @@ export default class EntryFormAbility extends FormExtensionAbility {
       page = 0;
     }
     // 手动刷新：用户明确要求，别被 1.5s 节流挡掉（push 内部走 formProvider 直推，不受节流影响）
-    this.push(formId, view, size, `event:${action}`, page, name);
+    // 外观从注册表记录里带出来：没有记录（卡片刚被移除）时用空外观，
+    // 这样即使卡片还在渲染上一帧，也不会因为读不到配置而闪成默认配色
+    this.push(formId, view, size, `event:${action}`, page, name, tc, this.apOfRec(rec));
   }
 
   /**
@@ -405,7 +543,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const forms: FormRecord[] = FormStore.list(this.context);
     for (let i: number = 0; i < forms.length; i++) {
       this.push(forms[i].id, this.viewOfRec(forms[i]), this.sizeOfRec(forms[i]), 'config',
-        this.pageOfRec(forms[i]), this.nameOfRec(forms[i]));
+        this.pageOfRec(forms[i]), this.nameOfRec(forms[i]), this.tcOfRec(forms[i]),
+        this.apOfRec(forms[i]));
     }
   }
 

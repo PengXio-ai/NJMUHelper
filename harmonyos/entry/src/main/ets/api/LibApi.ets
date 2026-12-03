@@ -48,11 +48,17 @@ const KEY_LIB_CACHE_V1: string = 'lib_cache';
 /** 缓存结构版本 */
 const CACHE_SCHEMA: number = 2;
 /**
- * 原生 CAS 链路对本账号不可用的标记（'1' = 不可用）。
- * 一旦确认走不通就不再每次进页面都白等 5~10 秒，直接给「网页版登录一次」的入口；
- * 网页版登录成功采纳会话后自动清零。
+ * 原生 CAS 链路最近一次失败的**时间戳**。
+ *
+ * ⚠ 这里存的是时间戳而不是 '1'：旧实现一旦失败就写死 '1'，
+ * 于是**一次偶发失败（网络抖动、TGT 恰好过期、图书馆服务重启）会把自动登录永久钉死** ——
+ * 之后每次进图书馆都直接抛「请用网页版登录一次」，用户看到的就是
+ * 「图书馆不能自动登录」。现在改成 24 小时冷却：期间不白等，
+ * 过期自动再试原生链路；网页版登录成功采纳会话后立即清零。
  */
 const KEY_NATIVE_DEAD: string = 'lib_native_sso_dead';
+/** 原生链路失败后的冷却窗口（24h） */
+const NATIVE_DEAD_MS: number = 24 * 60 * 60 * 1000;
 
 /** 在借一次取多少（服务端不封顶，实测 pageSize=50 照收） */
 const LOAN_PAGE_SIZE: number = 50;
@@ -142,9 +148,28 @@ export class LibApi {
     }
   }
 
+  /** 原生链路是否处于失败冷却期（读时间戳，坏值一律当作"没死"） */
+  private static deadRecently(): boolean {
+    const raw: string = DataStore.get(KEY_NATIVE_DEAD);
+    if (raw.length === 0 || raw === '0') {
+      return false;
+    }
+    const at: number = Number.parseInt(raw, 10);
+    if (isNaN(at) || at <= 0) {
+      // 老版本写进去的 '1' / 脏值：当作已过期，立刻重试一次原生链路
+      return false;
+    }
+    return Date.now() - at < NATIVE_DEAD_MS;
+  }
+
+  /** 清掉冷却标记（重试前 / 网页版登录成功后） */
+  private static clearDead(): void {
+    DataStore.remove(KEY_NATIVE_DEAD);
+  }
+
   /** 真正建立会话（只由 session 的单飞逻辑调用一次） */
   private static async establish(): Promise<string> {
-    if (DataStore.get(KEY_NATIVE_DEAD) === '1') {
+    if (LibApi.deadRecently()) {
       throw new CasReauthRequiredError('图书馆需要登录一次（请用网页版）');
     }
     let issued: string = '';
@@ -152,16 +177,23 @@ export class LibApi {
       issued = await CasApi.openSubsystemAuto(Const.LIB_ENTRY_URL, Const.LIB_HOST, Const.LIB_CAS_SERVICE);
     } catch (e) {
       if (e instanceof CasReauthRequiredError) {
-        DataStore.put(KEY_NATIVE_DEAD, '1');
+        DataStore.put(KEY_NATIVE_DEAD, `${Date.now()}`);
       }
       throw e as Error;
     }
     LibApi.cookie = issued;
+    LibApi.clearDead();
     DataStore.put(KEY_LIB_SESSION, issued);
     return issued;
   }
 
-  /** 确保会话可用：首轮失败（TGT 刚被拒）时用保存的账号密码补建一次，不打扰用户 */
+  /**
+   * 确保会话可用：首轮失败（TGT 刚被拒）时用保存的账号密码补建一次，不打扰用户。
+   *
+   * ⚠ 重试前必须 `clearDead()`：刚刚失败的那一轮已经把冷却标记写进去了，
+   * 不清就会在 `session(true)` 里立刻被自己的标记挡住 —— 于是"补建一次"变成空操作，
+   * 用户永远只能看到「请用网页版登录」。
+   */
   private static async ensureSession(): Promise<void> {
     try {
       await LibApi.session(false);
@@ -170,6 +202,7 @@ export class LibApi {
         throw e as Error;
       }
       LogStore.log('图书馆', '登录', '重试', (e as Error).message);
+      LibApi.clearDead();
       await LibApi.session(true);
     }
   }
@@ -1036,8 +1069,8 @@ export class LibApi {
     }
     LibApi.cookie = cookie;
     DataStore.put(KEY_LIB_SESSION, cookie);
-    // 网页版已登录成功 → 清除「原生不可用」标记（下次可再试原生，通常此时 CASTGC 也齐了）
-    DataStore.put(KEY_NATIVE_DEAD, '0');
+    // 网页版已登录成功 → 清除冷却标记（下次可再试原生，通常此时 CASTGC 也齐了）
+    LibApi.clearDead();
     LogStore.log('图书馆', '会话', '采纳网页版会话', `Cookie=${cookie.split(';').length}项`);
     // 通知图书馆页立刻重拉（Navigation 栈内页面没有 onPageShow，只能靠全局版本号）
     const rev: number = AppStorage.get<number>('libRev') ?? 0;

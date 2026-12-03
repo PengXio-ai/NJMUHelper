@@ -388,6 +388,22 @@ export struct LogPage {
   private exportHeading(title: string, count: number, logs: LogEntry[]): string {
     let out: string = `${title} ${new Date().toLocaleString()}\n共 ${count} 条\n`;
     out += `\n── 环境 ──\n${LogStore.envSummary()}\n`;
+    // 扩展进程轨迹摘要：这一栏是「小艺转圈」类问题的唯一证据来源。
+    // 主进程日志只能证明"小艺发了请求"，能不能回话要看扩展进程有没有被拉起、server 建没建成。
+    const trace: string = LogStore.extTraceText();
+    if (trace.length === 0) {
+      out += `\n── 端 A2A 扩展 ──\n无轨迹文件：扩展进程从未被小艺拉起过（或能力卡未生效）\n`;
+    } else {
+      const tl: string[] = trace.split('\n');
+      let live: number = 0;
+      for (let i: number = 0; i < tl.length; i++) {
+        if (tl[i].trim().length > 0) {
+          live++;
+        }
+      }
+      out += `\n── 端 A2A 扩展 ──\n轨迹 ${live} 行（详见 zip 内 ${LogStore.EXT_TRACE_FILE}）\n`;
+      out += LogPage.traceDigest(tl);
+    }
     // 异常聚合：同一模块+动作出现多次只占一行（带次数与最后一次的状态/错误）
     const keys: string[] = [];
     const hits: number[] = [];
@@ -432,6 +448,68 @@ export struct LogPage {
     return n;
   }
 
+  /**
+   * 扩展轨迹摘要：把「某个症状对应哪种成因」直接写成结论。
+   *
+   * 原始轨迹是给人看的，但拿到日志的人（包括 AI）第一件事是判断
+   * 「0 条 DATA」和「10 条 DATA、0 条 DONE」是两回事 —— 前者是没被拉起，
+   * 后者是拉起后回话链路断了。这里替他把这一步做掉，省一轮来回。
+   */
+  private static traceDigest(lines: string[]): string {
+    let boot: string = '-';
+    let last: string = '';
+    let nData: number = 0;
+    let nTask: number = 0;
+    let nDone: number = 0;
+    let nSendFail: number = 0;
+    let nServer: number = 0;
+    let nNull: number = 0;
+    for (const ln of lines) {
+      const s: string = ln.trim();
+      if (s.length === 0) {
+        continue;
+      }
+      last = s;
+      if (s.indexOf('[BOOT]') >= 0) {
+        boot = s;
+      } else if (s.indexOf('[DATA]') >= 0) {
+        nData++;
+      } else if (s.indexOf('[SERVER]') >= 0) {
+        nServer++;
+        if (s.indexOf('失败') >= 0) {
+          nNull++;
+        }
+      } else if (s.indexOf('[TASK]') >= 0 && s.indexOf('开始') >= 0) {
+        nTask++;
+      } else if (s.indexOf('[DONE]') >= 0) {
+        nDone++;
+        if (s.indexOf('收尾失败') >= 0) {
+          nNull++;
+        }
+      } else if (s.indexOf('sendData 失败') >= 0) {
+        nSendFail++;
+      }
+    }
+    let verdict: string = '';
+    if (nData === 0) {
+      verdict = '扩展已拉起但从未收到小艺消息 ⇒ 连接/握手环节断了（看 AUTH/CONNECT 行）';
+    } else if (nDone === 0) {
+      verdict = '收到了消息但一个任务都没收尾 ⇒ handleTask 内部卡死或抛错（看 TASK 行）';
+    } else if (nDone < nTask) {
+      verdict = `收尾 ${nDone}/${nTask} 不匹配 ⇒ 有请求悬挂（看 task 尾号配对）`;
+    } else if (nSendFail > 0) {
+      verdict = '任务都收尾了，但回话发不出去 ⇒ proxy.sendData 失败，属系统侧链路问题';
+    } else {
+      verdict = '链路完整：收到 → 作答 → 收尾 → 已交付 proxy';
+    }
+    let out: string = `最后一次拉起 ${boot}\n`;
+    out += `收到消息 ${nData} · 任务 ${nTask} · 收尾 ${nDone} · 建 server ${nServer} 次`;
+    out += ` · 发送失败 ${nSendFail} · 异常 ${nNull}\n`;
+    out += `结论：${verdict}\n`;
+    out += `末行 ${last}\n`;
+    return out;
+  }
+
   /** 全部日志 → 文本 */
   private allToText(): string {
     let out: string = this.exportHeading('南依助手 日志导出', this.logs.length, this.logs);
@@ -457,9 +535,9 @@ export struct LogPage {
     return out;
   }
 
-  /** 导出：有附件文件（图片等）时打包 zip（日志 txt + 附件），否则导出纯 txt */
+  /** 导出：有扩展轨迹 / 附件文件时打包 zip，否则导出纯 txt */
   private exportContent(content: string, name: string): void {
-    const attachments: string[] = LogStore.attachmentsAll();
+    const attachments: string[] = LogStore.exportFiles();
     if (attachments.length === 0) {
       this.exportText(content, name);
       return;
@@ -495,9 +573,10 @@ export struct LogPage {
       // 3) zip 打包整个目录
       const zipPath: string = `${tmpDir}.zip`;
       zlib.zipFile(tmpDir, zipPath, {}).then(() => {
-        this.saveZipToPicker(zipPath, name);
+        this.saveZipToPicker(zipPath, name, content);
       }).catch(() => {
-        // 打包失败：降级为纯 txt 导出
+        // 打包失败：降级为纯 txt 导出（临时目录一并清掉，别留垃圾）
+        this.cleanupExport(zipPath);
         this.exportText(content, name);
       });
     } catch (e) {
@@ -505,8 +584,14 @@ export struct LogPage {
     }
   }
 
-  /** 让用户选择保存位置并写入 zip 文件 */
-  private saveZipToPicker(zipPath: string, name: string): void {
+  /** 让用户选择保存位置并写入 zip 文件。
+   *
+   *  ⚠⚠⚠ `uris[0]` 是 `file://docs/...` 的 **URI**，不是沙箱路径。
+   *     `fileIo.copyFileSync()` 只接受路径，直接传 URI 必抛 —— 而 picker 已经把目标文件
+   *     建出来了，于是用户看到的是「**一个 0 字节的 zip** + 导出失败」。
+   *     2026-11-28 实测：`njmu-helper_logs_13_25.zip` 就是 0 字节。
+   *     必须 `openSync(uri)` 拿 fd 再 `writeSync`。 */
+  private saveZipToPicker(zipPath: string, name: string, content: string): void {
     try {
       const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const options: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
@@ -517,19 +602,73 @@ export struct LogPage {
       docPicker.save(options).then((uris: string[]) => {
         if (uris.length === 0) {
           this.getUIContext().getPromptAction().showToast({ message: T('已取消导出') });
+          this.cleanupExport(zipPath);
           return;
         }
         try {
-          fileIo.copyFileSync(zipPath, uris[0]);
-          this.getUIContext().getPromptAction().showToast({ message: '日志与附件已导出（zip）' });
+          this.writeFileToUri(zipPath, uris[0]);
+          this.getUIContext().getPromptAction().showToast({ message: '日志与扩展轨迹已导出（zip）' });
         } catch (e) {
-          this.getUIContext().getPromptAction().showToast({ message: T('导出失败') });
+          // 写不进去（存储满 / 目标被占用）：降级纯文本，至少别让用户什么都拿不到
+          this.getUIContext().getPromptAction().showToast({ message: '写入 zip 失败，改用纯文本导出' });
+          this.exportText(content, name);
         }
+        // 临时文件必须清：cacheDir 会越攒越大，且下一次导出会重新建目录
+        this.cleanupExport(zipPath);
       }).catch(() => {
         this.getUIContext().getPromptAction().showToast({ message: T('导出失败') });
+        this.cleanupExport(zipPath);
       });
     } catch (e) {
       this.getUIContext().getPromptAction().showToast({ message: T('导出失败') });
+    }
+  }
+
+  /** 把沙箱文件写入 picker 返回的 URI（只能走 fd，`copyFileSync` 不认 URI）。 */
+  private writeFileToUri(srcPath: string, dstUri: string): void {
+    const size: number = fileIo.statSync(srcPath).size;
+    if (size <= 0) {
+      throw new Error('zip 为空');
+    }
+    const buf: ArrayBuffer = new ArrayBuffer(size);
+    const rf: fileIo.File = fileIo.openSync(srcPath, fileIo.OpenMode.READ_ONLY);
+    let n: number = 0;
+    try {
+      n = fileIo.readSync(rf.fd, buf);
+    } finally {
+      fileIo.closeSync(rf);
+    }
+    if (n <= 0) {
+      throw new Error('zip 读取为空');
+    }
+    const wf: fileIo.File = fileIo.openSync(dstUri, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+    try {
+      fileIo.writeSync(wf.fd, buf.slice(0, n));
+    } finally {
+      fileIo.closeSync(wf);
+    }
+  }
+
+  /** 清理导出用的临时目录与 zip（best effort：失败不影响已经写出去的结果）。 */
+  private cleanupExport(zipPath: string): void {
+    const dir: string = zipPath.replace(/\.zip$/i, '');
+    try {
+      const names: string[] = fileIo.listFileSync(dir);
+      for (const nm of names) {
+        try {
+          fileIo.unlinkSync(`${dir}/${nm}`);
+        } catch (e) {
+          // 单个文件删不掉就跳过
+        }
+      }
+      fileIo.rmdirSync(dir);
+    } catch (e) {
+      // 目录不存在 / 已清理过
+    }
+    try {
+      fileIo.unlinkSync(zipPath);
+    } catch (e) {
+      // zip 已不存在
     }
   }
 
@@ -547,7 +686,8 @@ export struct LogPage {
           return;
         }
         try {
-          const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+          const file: fileIo.File = fileIo.openSync(uris[0],
+            fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
           fileIo.writeSync(file.fd, content);
           fileIo.closeSync(file);
           this.getUIContext().getPromptAction().showToast({ message: '日志已导出' });

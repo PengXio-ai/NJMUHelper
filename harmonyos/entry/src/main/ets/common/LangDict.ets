@@ -308,7 +308,7 @@ export const EN_DICT: Record<string, string> = {
   '离开时自动遮挡': 'Cover on return',
   '切出应用 30 秒后回来先遮挡，同时禁止截屏与任务预览': 'Coming back after 30 s away shows a cover first, and blocks screenshots and the task preview',
   '隐藏敏感数字': 'Mask sensitive numbers',
-  'GPA、学分、余额、学号等数字显示为圆点': 'Shows GPA, credits, balance and student ID as dots',
+  'GPA、学分、余额、学号等数字显示为马赛克': 'Masks GPA, credits, balance and student ID',
   '内容已遮挡': 'Content hidden',
   '轻触屏幕查看': 'Tap to reveal',
   '在公共场合使用建议保持开启': 'Keep this on when using the app in public',
@@ -1703,6 +1703,14 @@ export const EN_DICT: Record<string, string> = {
   '立即续期': "Renew now",
   '已更新登录凭证': "Sign-in credential renewed",
   '续期未成功，请稍后重试': "Renewal failed, please try again later",
+
+  // ── 南依助手（小艺智能体入口，2.10.45）──
+  '问南依助手': 'Ask NJMU Helper',
+  '跟小艺说一句，查课表、成绩、考试、空教室': 'Just ask 小艺 about classes, grades, exams or free classrooms',
+  '小艺暂时打不开，请稍后再试': '小艺 is unavailable right now. Please try again later.',
+  '今天有什么课': "What classes do I have today",
+  // 2.10.46：首页大卡改为头像卡右侧的小图标，入口不可用时点一下给这句
+  '南依助手智能体还没接通': 'The NJMU Helper agent is not connected yet.',
   // ────────────────────── 补全（2.10.29）──────────────────────
   // T() 里出现过、但一直没收录英文的 key：这些在简体下"看起来正常"（直接返回原文），
   // 一切到其它 10 种语言就原样漏出中文。新增文案时请顺手补这一节 ——
@@ -2003,13 +2011,11 @@ export const EN_DICT: Record<string, string> = {
   '保存后桌面上的这张卡片会立即更新，无需重新添加': 'Saving updates this card on the home screen right away — no need to add it again',
   '已保存，桌面卡片已更新': 'Saved. The home screen card has been updated.',
   '保存失败，请稍后重试': 'Could not save. Please try again shortly.',
+  '{0} {1} 即将上课': '{1} starts at {0}',
+  '没有找到要调整的卡片，请回到卡片管理页重新选择': 'No card selected. Go back to Cards and choose one again.',
+  '这张卡片已不在桌面，请回到卡片管理页重新选择': 'This card is no longer on the home screen. Go back to Cards and choose another.',
+  '外观没能保存成功，请稍后重试': 'The appearance was not saved. Please try again shortly.',
+  '外观已保存，但推送桌面失败，请回卡片管理页点「立即刷新」': 'Appearance saved, but pushing it to the card failed. Go back to Cards and tap Refresh now.',
+  '已保存，{0} 张卡片已更新': 'Saved. {0} card(s) updated.',
   // ────────────────────── /补全──────────────────────
-
-  // ── 南依助手（小艺智能体入口，2.10.45）──
-  '问南依助手': 'Ask NJMU Helper',
-  '跟小艺说一句，查课表、成绩、考试、空教室': 'Just ask 小艺 about classes, grades, exams or free classrooms',
-  '小艺暂时打不开，请稍后再试': '小艺 is unavailable right now. Please try again later.',
-  '今天有什么课': "What classes do I have today",
-  // 2.10.46：首页大卡改为头像卡右侧的小图标，入口不可用时点一下给这句
-  '南依助手智能体还没接通': 'The NJMU Helper agent is not connected yet.',
 };

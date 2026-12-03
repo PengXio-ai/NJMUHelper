@@ -43,6 +43,16 @@ struct ExamCountdownCard2x2 {
   @LocalStorageProp('lblDemoAction') lblDemoAction: string = '';
   @LocalStorageProp('lblExamsLeft') lblLeft: string = '';
   @LocalStorageProp('lblExamPos') lblPos: string = '{0}/{1}';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   /** 解析缓存：build 里会问多次，JSON.parse 只做一次 */
   private cacheJson: string = '';
@@ -191,7 +201,7 @@ struct ExamCountdownCard2x2 {
       Text(item.n)
         .fontSize(11)
         .fontWeight(FontWeight.Medium)
-        .fontColor(CardKit.textPrimary(this.isDark))
+        .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
@@ -199,7 +209,7 @@ struct ExamCountdownCard2x2 {
         .margin({ top: 2 })
       Text(this.whenText(item))
         .fontSize(9)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
@@ -208,7 +218,7 @@ struct ExamCountdownCard2x2 {
       if (item.l !== undefined && item.l.length > 0) {
         Text(item.l)
           .fontSize(9)
-          .fontColor(CardKit.textTertiary(this.isDark))
+          .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -233,33 +243,33 @@ struct ExamCountdownCard2x2 {
         .width(slot === 0 ? 4 : 3)
         .height(slot === 0 ? 30 : 24)
         .borderRadius(2)
-        .backgroundColor(slot === 0 ? CardKit.warn(this.isDark) : CardKit.divider(this.isDark))
+        .backgroundColor(slot === 0 ? CardKit.warn(this.isDark) : CardKit.surfaceOn(this.isDark, this.textColor, CardKit.divider(this.isDark)))
         .margin({ right: 8 })
       Column() {
         Text(item.n)
           .fontSize(12)
           .fontWeight(slot === 0 ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor(slot === 0 ? CardKit.textPrimary(this.isDark) : CardKit.textSecondary(this.isDark))
+          .fontColor(slot === 0 ? CardKit.primaryOn(this.isDark, this.textColor) : CardKit.secondaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
         Row() {
           Text(item.dt)
             .fontSize(9)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
             .maxLines(1)
             .flexShrink(0)
           if (item.tt !== undefined && item.tt.length > 0) {
             Text(` ${item.tt}`)
               .fontSize(9)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .maxLines(1)
               .flexShrink(0)
           }
           if (item.l !== undefined && item.l.length > 0) {
             Text(` · ${item.l}`)
               .fontSize(9)
-              .fontColor(CardKit.textTertiary(this.isDark))
+              .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .flexShrink(1)
@@ -274,7 +284,7 @@ struct ExamCountdownCard2x2 {
       Text(item.dl)
         .fontSize(10)
         .fontWeight(slot === 0 ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(slot === 0 ? CardKit.warn(this.isDark) : CardKit.textTertiary(this.isDark))
+        .fontColor(slot === 0 ? CardKit.warn(this.isDark) : CardKit.tertiaryOn(this.isDark, this.textColor))
         .maxLines(1)
         .flexShrink(0)
         .margin({ left: 6 })
@@ -284,7 +294,7 @@ struct ExamCountdownCard2x2 {
     .padding({ left: slot === 0 ? 5 : 2, right: 5, top: 3, bottom: 3 })
     .borderRadius(8)
     // 「当前场」用橙色淡底：考试卡的语义色是橙，用品牌蓝会和「上课中」混成一件事
-    .backgroundColor(slot === 0 ? CardKit.warnSoft(this.isDark) : '#00000000')
+    .backgroundColor(slot === 0 ? CardKit.warnSoftOn(this.isDark, this.textColor) : '#00000000')
     .margin({ bottom: 3 })
     .onClick(() => {
       this.open();
@@ -299,12 +309,12 @@ struct ExamCountdownCard2x2 {
       Row() {
         Text('‹')
           .fontSize(13)
-          .fontColor(CardKit.textSecondary(this.isDark))
+          .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
       }
       .width(HIT_W)
       .height(HIT_H)
       .borderRadius(HIT_H / 2)
-      .backgroundColor(CardKit.hit(this.isDark))
+      .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
       .onClick(() => {
@@ -320,7 +330,7 @@ struct ExamCountdownCard2x2 {
                 .width(i === this.idx() ? 9 : 5)
                 .height(4)
                 .borderRadius(2)
-                .backgroundColor(i === this.idx() ? CardKit.warn(this.isDark) : CardKit.divider(this.isDark))
+                .backgroundColor(i === this.idx() ? CardKit.warn(this.isDark) : CardKit.surfaceOn(this.isDark, this.textColor, CardKit.divider(this.isDark)))
             }
             .width(i === this.idx() ? 15 : 11)
             .height(HIT_H)
@@ -336,19 +346,19 @@ struct ExamCountdownCard2x2 {
       } else {
         Text(fill2(this.lblPos, `${this.idx() + 1}`, `${this.count()}`))
           .fontSize(9)
-          .fontColor(CardKit.textSecondary(this.isDark))
+          .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           .maxLines(1)
           .padding({ left: 2, right: 2 })
       }
       Row() {
         Text('›')
           .fontSize(13)
-          .fontColor(CardKit.textSecondary(this.isDark))
+          .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
       }
       .width(HIT_W)
       .height(HIT_H)
       .borderRadius(HIT_H / 2)
-      .backgroundColor(CardKit.hit(this.isDark))
+      .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
       .onClick(() => {
@@ -366,14 +376,14 @@ struct ExamCountdownCard2x2 {
         Text(this.lblTitle)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
         // 宽版才放「待考 N 场」芯片：2*2 挤下这个会把倒计时挤成两行
         if (this.wide() && this.count() > 0) {
           Text(fill2(this.lblLeft, `${this.count()}`, ''))
             .fontSize(8)
-            .fontColor(CardKit.brand(this.isDark))
-            .backgroundColor(CardKit.brandSoft(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
+            .backgroundColor(CardKit.brandSoftOn(this.isDark, this.textColor))
             .height(15)
             .borderRadius(8)
             .padding({ left: 5, right: 5 })
@@ -385,14 +395,14 @@ struct ExamCountdownCard2x2 {
         Row() {
           Text(this.refreshLabel)
             .fontSize(8)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
             .maxLines(1)
         }
         .height(HIT_H)
         .constraintSize({ minWidth: HIT_W })
         .padding({ left: 8, right: 8 })
         .borderRadius(HIT_H / 2)
-        .backgroundColor(CardKit.hit(this.isDark))
+        .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
         .margin({ left: 6 })
@@ -425,7 +435,7 @@ struct ExamCountdownCard2x2 {
         Column() {
           Text(this.lblDemo)
             .fontSize(10)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           Text(this.examDaysLabel)
             .fontSize(this.wide() ? 26 : 22)
             .fontWeight(FontWeight.Bold)
@@ -434,14 +444,14 @@ struct ExamCountdownCard2x2 {
             .margin({ top: 2 })
           Text(this.lblDemoHint)
             .fontSize(9)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .margin({ top: 3 })
             .textAlign(TextAlign.Center)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.lblDemoAction)
             .fontSize(9)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .margin({ top: 4 })
         }
         .width('100%')
@@ -452,10 +462,10 @@ struct ExamCountdownCard2x2 {
         Column() {
           Text(this.lblNoExam)
             .fontSize(12)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           Text(this.lblPick)
             .fontSize(9)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .margin({ top: 4 })
             .textAlign(TextAlign.Center)
             .maxLines(1)
@@ -470,7 +480,7 @@ struct ExamCountdownCard2x2 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.open();

@@ -8,6 +8,7 @@ import { Const } from '../common/Constants';
 import { PageHeader } from './common/UiKit';
 import { T } from '../common/I18n';
 import { NavImmersive } from '../common/NavImmersive';
+import { PrivacyHosted } from '../common/PrivacyHosted';
 
 @Component
 export struct TermsPage {
@@ -16,6 +17,11 @@ export struct TermsPage {
   @StorageProp('topInsetPx') topInsetPx: number = 0;
   @StorageProp('bottomInsetPx') bottomInsetPx: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
+  /**
+   * 托管侧的用户协议链接（空串 = 用内置正文）。
+   * 官方要求应用内隐私/协议入口查询托管链接，不展示非标链接（见 PrivacyPage 同名字段注释）。
+   */
+  private hostedUrl: string = '';
   /**
    * Web 静止判定定时器。
    *
@@ -44,11 +50,21 @@ export struct TermsPage {
     }
   }
 
+  aboutToAppear(): void {
+    this.hostedUrl = PrivacyHosted.hostedActive()
+      ? PrivacyHosted.linkOf(PrivacyHosted.LINK_TERMS) : '';
+  }
+
+  /** Web 源：有托管链接用托管，否则内置正文 */
+  private webSrc(): string | Resource {
+    return this.hostedUrl.length > 0 ? this.hostedUrl : $rawfile('terms.html');
+  }
+
   build() {
     NavDestination() {
       // 悬浮顶栏：正文(网页)占满全屏，上滑网页内容可从渐变下层透出
       Stack({ alignContent: Alignment.TopStart }) {
-        Web({ src: $rawfile('terms.html'), controller: this.controller })
+        Web({ src: this.webSrc(), controller: this.controller })
           .width('100%')
           .height('100%')
           .backgroundColor(Color.Transparent)

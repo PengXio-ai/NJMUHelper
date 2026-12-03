@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "Verifica periodicamente novas notas e avisos e notifica quando há atualizações"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Tempo restante e sala"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Próxima aula"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Tempo restante e sala"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Próxima aula · Opaco"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Aulas de hoje e de amanhã em resumo; toque na data para alternar (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Contagem regressiva · Opaco"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Deslize entre várias provas e toque para escolher a que acompanhar (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Aulas de hoje · Opaco"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Mostra as aulas de hoje (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Histórico · Opaco"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Mostra média, posição e créditos concluídos (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Horário semanal · Opaco"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Os sete dias de uma vez (fundo opaco, não segue o papel de parede)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Próxima aula · Opaco"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Horário e sala da aula atual ou seguinte (fundo opaco, não segue o papel de parede)"
     }
   ]
 }

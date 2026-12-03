@@ -7,7 +7,7 @@
  *   2. 离开时自动遮挡 —— 公开 API 实现，现网包里真正生效的那条；
  *   3. 遮挡触发时机（从属参数）—— 立即 / 30 秒 / 1 分钟 / 5 分钟；
  *   4. 禁止截屏与任务预览 —— `window.setWindowPrivacyMode`，与遮挡**互相独立**；
- *   5. 隐藏敏感数字 —— GPA / 学分 / 余额 / 学号打成 ●●●；
+ *   5. 隐藏敏感数字 —— GPA / 学分 / 余额 / 学号打成马赛克色带（■■■ + 模糊，见 SensitiveText）；
  *   6. 系统防窥（DLP）—— ACL 权限**已获批**（2026-11-26 启用），页面按
  *      「已开启 / 未开启 / 暂不可用 / 本机不支持」四态**如实**展示（见 AntiPeepManager.statusKey）。
  *
@@ -612,7 +612,7 @@ export struct PageProtectPage {
         // ⑤ 隐藏敏感数字
         SettingSwitchRow({
           title: T('隐藏敏感数字'),
-          subtitle: T('GPA、学分、余额、学号等数字显示为圆点'),
+          subtitle: T('GPA、学分、余额、学号等数字显示为马赛克'),
           isOn: this.maskOn,
           onChange: (isOn: boolean) => {
             this.maskOn = isOn;

@@ -24,7 +24,7 @@ import { GlassMaterial } from '../common/GlassMaterial';
 import { WallpaperFill } from './common/WallpaperFill';
 import { Theme } from '../common/ThemeUtil';
 import { T } from '../common/I18n';
-import { CardKit, withAlpha } from '../widgets/CardKit';
+import { CardKit, withAlpha, normHex } from '../widgets/CardKit';
 import { FormStore, FormRecord } from '../form/FormStore';
 import { FormRefresh } from '../form/FormRefresh';
 import { NavImmersive } from '../common/NavImmersive';
@@ -159,7 +159,10 @@ export struct CardManagePage {
   /**
    * 行 key：必须含「当前交互态 + 内容摘要」。
    * 这里的关键变量是 isDarkMode（预览配色）、langRev（文案）、
-   * 以及 instSig（该卡是否已添加 / 添加了几张 ⇒ 决定「调整外观」是否可用）。
+   * 以及 instSig（该卡是否已添加 / 添加了几张 / **已保存的自定义外观**）。
+   *
+   * ⚠ instSig 不带外观的话，从外观页返回时这一行不会重建：
+   *   预览还是旧配色，用户会以为"改了半天没生效"（2.10.44 的「调整外观无效」）。
    */
   private rowKey(c: CardMeta): string {
     return `${c.name}_${this.isDarkMode ? 1 : 0}_${this.langRev}_${this.countOf(c.name)}_${this.instSig}`;
@@ -429,8 +432,9 @@ export struct CardManagePage {
       .height('100%')
       .alignItems(HorizontalAlign.Start)
       .padding(7)
-      // 不透明卡走 CardKit 卡底；透明卡用 16% 白叠在壁纸上（系统还会加模糊，这里省略）
-      .backgroundColor(c.solid ? CardKit.cardBg(this.isDarkMode, '') : withAlpha('#FFFFFF', 0.16))
+      // 优先级与真实卡片一致：已保存的自定义底色 > 不透明卡 CardKit 卡底 >
+      // 透明卡 16% 白叠在壁纸上（系统还会加模糊，这里省略）
+      .backgroundColor(this.pvCardBg(c))
     }
     .width(PREVIEW_W)
     .height(c.previewH)
@@ -439,8 +443,29 @@ export struct CardManagePage {
     .border({ width: 1, color: CardKit.divider(this.isDarkMode) })
   }
 
-  /** 预览次级文字：不透明卡跟随主题；透明卡（深壁纸）用半透浅字 */
+  /**
+   * 预览卡面底色。
+   *
+   * 已保存的自定义底色必须在这里生效 —— 用户从外观页返回后，预览就是他能看到的
+   * 唯一"结果回执"；预览不跟着变，他会认为设置根本没写进去。
+   */
+  private pvCardBg(c: CardMeta): ResourceColor {
+    const bg: string = this.apBgOf(c.name);
+    if (bg.length > 0) {
+      return bg;
+    }
+    return c.solid ? CardKit.cardBg(this.isDarkMode, '') : withAlpha('#FFFFFF', 0.16);
+  }
+
+  /** 预览次级文字：自定义配色优先，其次不透明卡跟随主题 / 透明卡半透浅字 */
   private pvSub(c: CardMeta): ResourceColor {
+    const tc: string = this.apTextOf(c.name);
+    if (tc.length > 0) {
+      return withAlpha(tc, 0.78);
+    }
+    if (this.apBgOf(c.name).length > 0) {
+      return withAlpha('#F5F8FC', 0.78);
+    }
     return c.solid ? CardKit.textTertiary(this.isDarkMode) : withAlpha('#F5F8FC', 0.78);
   }
 
@@ -449,8 +474,12 @@ export struct CardManagePage {
     return c.solid ? CardKit.brand(this.isDarkMode) : '#8FE3C4';
   }
 
-  /** 预览占位条：透明卡用 32% 浅色条（模拟半透白块） */
+  /** 预览占位条：自定义字色 → 用它压成 16% 淡面；否则透明卡用 32% 浅色条 */
   private pvChip(c: CardMeta): ResourceColor {
+    const tc: string = this.apTextOf(c.name);
+    if (tc.length > 0) {
+      return withAlpha(tc, 0.16);
+    }
     return c.solid ? CardKit.chip(this.isDarkMode) : withAlpha('#F5F8FC', 0.34);
   }
 
@@ -544,6 +573,46 @@ export struct CardManagePage {
     return hit;
   }
 
+  /**
+   * 这张卡「已保存的自定义外观」签名（`bg|fg`，都没设过是 `|`）。
+   *
+   * 两个用途：① 并进 instSig，从外观页返回时行会重建；
+   * ② 预览按用户实际保存的配色画，用户当场就能看到"改没改上"。
+   */
+  private apSigOf(name: string): string {
+    const r: FormRecord | null = this.newestOf(name);
+    if (r === null || r.ap === undefined || r.ap === null) {
+      return '|';
+    }
+    return `${normHex(r.ap.bg ?? '')}|${normHex(r.ap.fg ?? '')}`;
+  }
+
+  /** 已保存的自定义底色（'' = 没设过 / 非法） */
+  private apBgOf(name: string): string {
+    const r: FormRecord | null = this.newestOf(name);
+    if (r === null || r.ap === undefined || r.ap === null) {
+      return '';
+    }
+    return normHex(r.ap.bg ?? '');
+  }
+
+  /**
+   * 已保存的自定义主文字色（'' = 没设过）。
+   * 与 `FormModel.resolveAppearance` 同一优先级：显式字色 > 按底色推导。
+   */
+  private apTextOf(name: string): string {
+    const r: FormRecord | null = this.newestOf(name);
+    if (r === null || r.ap === undefined || r.ap === null) {
+      return '';
+    }
+    const fg: string = normHex(r.ap.fg ?? '');
+    if (fg.length > 0) {
+      return fg;
+    }
+    const bg: string = normHex(r.ap.bg ?? '');
+    return bg.length > 0 ? CardKit.textOnBg(bg) : '';
+  }
+
   /** 打开外观编辑：把目标写进 AppState（编辑页不接参数，沿用它读 AppState 的惯例） */
   private openAppearance(c: CardMeta): void {
     const r: FormRecord | null = this.newestOf(c.name);
@@ -575,10 +644,12 @@ export struct CardManagePage {
     this.addedCount = this.insts.length;
     let sig: string = '';
     for (let i: number = 0; i < this.tCards.length; i++) {
-      sig = `${sig}${this.tCards[i].name}#${this.countOf(this.tCards[i].name)};`;
+      sig = `${sig}${this.tCards[i].name}#${this.countOf(this.tCards[i].name)}`
+        + `#${this.apSigOf(this.tCards[i].name)};`;
     }
     for (let i: number = 0; i < this.sCards.length; i++) {
-      sig = `${sig}${this.sCards[i].name}#${this.countOf(this.sCards[i].name)};`;
+      sig = `${sig}${this.sCards[i].name}#${this.countOf(this.sCards[i].name)}`
+        + `#${this.apSigOf(this.sCards[i].name)};`;
     }
     this.instSig = sig;
   }

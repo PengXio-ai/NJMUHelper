@@ -66,6 +66,17 @@ export class AppState {
       // 忽略：无可用浏览器时静默失败
     }
   }
+  /**
+   * 「卡片外观」编辑页当前操作的卡片（formId 与 form_config 里的 name）。
+   *
+   * 为什么不用路由参数：本项目所有二级页都是「无参构造 + 读 AppState」，
+   * 没有任何一处调用 `getParamByName`。为单独一页引入参数传递会让
+   * 「页面怎么拿到入参」出现两套写法，后面维护时很容易照着旧页写错。
+   *
+   * 空串 = 没指定（页面会退到"最近添加的那张卡"，再不行给一句明确提示）。
+   */
+  static formEditId: string = '';
+  static formEditName: string = '';
   /** 全局路由栈，二级页面统一从这里 push/pop */
   static stack: NavPathStack = new NavPathStack();
   /** 当前学期（默认最新学年第一学期，首页/课程表/考试/成绩一致） */
@@ -318,8 +329,17 @@ export class AppState {
    * 停的页面，看起来就是"应用乱跳"。带上时间戳 + TTL 才能把这类陈旧快照识别出来丢掉。
    */
   static readonly KEY_CONTINUE_AT: string = 'continue_at';
-  /** 接续快照有效期：接续是"此刻换设备接着用"，两分钟还没被消费说明这条路已经断了 */
-  static readonly CONTINUE_TTL_MS: number = 120000;
+  /**
+   * 接续快照有效期。
+   *
+   * ⚠ 从 2 分钟放宽到 30 分钟，是因为 2 分钟对真实接续场景**系统性不够**：
+   * 换设备接续时，目标设备很可能**还没登录**（新机、或 7 天免登录已过期）。
+   * 用户在目标设备上完成「打开应用 → 登录 → 等教务系统回包」通常要 1~3 分钟，
+   * 而旧 TTL 一到，`consumeContinueState()` 直接把快照判过期丢弃 ——
+   * 用户辛苦登录完，却停在首页，看起来就是"接续丢了 / 没反应"。
+   * 30 分钟仍能拦住"几天后才登录被乱跳"的那类陈旧快照（这正是 TTL 的初衷）。
+   */
+  static readonly CONTINUE_TTL_MS: number = 30 * 60 * 1000;
 
   /** 接续恢复请求的实时多播（热启动 onNewWant 路径用：MainView 已挂载，不会重走 aboutToAppear） */
   private static continueCbs: Array<() => void> = [];
@@ -346,9 +366,40 @@ export class AppState {
         r = '';
       }
     }
+    // 先写内存，再落盘：onContinue 立刻要用，而 DataStore.put 是异步合并落盘的，
+    // 写入后马上 get 不保证读得到（尤其在 onContinue 这种短窗口里）。
+    AppState.lastContinueTab = t;
+    AppState.lastContinueRoute = r;
     DataStore.put(AppState.KEY_CONTINUE_TAB, `${t}`);
     DataStore.put(AppState.KEY_CONTINUE_ROUTE, r);
     DataStore.put(AppState.KEY_CONTINUE_AT, `${Date.now()}`);
+  }
+
+  /** 上一次 saveContinueState 的结果（内存态，供 onContinue 直接取，不依赖磁盘回读） */
+  private static lastContinueTab: number = -1;
+  private static lastContinueRoute: string = '';
+
+  /**
+   * 取当前应交给目标设备的 Tab：**优先内存态，取不到才回落磁盘**。
+   *
+   * 为什么不在 onContinue 里直接 `DataStore.get()`：`saveContinueState` 内部是
+   * `DataStore.put`（异步合并落盘），紧接着同步 `get` 可能读到旧值或空串。
+   * 表现就是接续过去停在首页 —— 而这恰好是历史上最难复现的一类"接续没反应"。
+   */
+  static continueTabNow(fallback: number): number {
+    if (AppState.lastContinueTab >= 0) {
+      return AppState.lastContinueTab;
+    }
+    const raw: number = Number.parseInt(DataStore.get(AppState.KEY_CONTINUE_TAB), 10);
+    return Number.isNaN(raw) ? fallback : raw;
+  }
+
+  /** 同 continueTabNow，取二级页面路由（空串 = 停在 Tab 页） */
+  static continueRouteNow(): string {
+    if (AppState.lastContinueRoute.length > 0) {
+      return AppState.lastContinueRoute;
+    }
+    return DataStore.get(AppState.KEY_CONTINUE_ROUTE);
   }
 
   /** 标记"有一份待恢复的接续快照"（EntryAbility 收到 CONTINUATION 时调用） */
@@ -445,6 +496,13 @@ export class AppState {
   }
   /** 首页"下次课"点击后，切到课程表要自动打开的课程（ScheduleView 打开详情后清空） */
   static pendingCourse: CourseItem | null = null;
+  /**
+   * 打开「今日课表」时先落到第几天：0=今天（首页点「下一节课」），
+   * >0 = 未来第 N 天（首页「下次课」子卡，那节课不在今天）。
+   * TodaySchedulePage 在 aboutToAppear 消费一次并复位为 0，
+   * 避免下次从快捷入口进来时莫名停在上次看的那天。
+   */
+  static todayScheduleDayOffset: number = 0;
   /** 学期档案「查看该学期课表」跳转时指定的学期 id（ScheduleView 定位后清空） */
   static pendingTermId: string = '';
   /**

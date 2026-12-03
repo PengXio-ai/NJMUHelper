@@ -317,7 +317,40 @@ export class LiveViewPlan {
   }
 
   /** 进度百分比 0~100（进度条与胶囊共用） */
+  /**
+   * 「这节课上到哪了」进度 0~100 —— 进度条与胶囊的唯一口径。
+   *
+   * ⚠ **不要退回时间轴进度**。时间轴进度 = `(now - (开始-提前量)) / ((结束+保留) - (开始-提前量))`，
+   *   课前就会从 0 一路涨到 ~40%，而实况窗模板的进度条语义是「本事件完成度」：
+   *   用户还没进教室就看到进度条跑了一小半，会以为这节课已经上过一段（真机反馈）。
+   *   另一条路（拆成课前倒计时 + 课中进度两段）会让进度在上课瞬间从 50% 掉回 0，更糟。
+   *
+   * 现在的分段：课前恒 0（胶囊交给系统跑 indeterminate 动画）、课中按上课时长线性、
+   * 课后满格。单调性仍然成立（0 → 0~100 → 100），`liveview_state_check.py`
+   * 的「进度不得倒退」断言照旧有效。
+   */
   static progressOf(t: LiveTarget, nowMin: number): number {
+    if (nowMin <= t.startMin) {
+      return 0;
+    }
+    if (nowMin >= t.endMin) {
+      return 100;
+    }
+    const span: number = t.endMin - t.startMin;
+    if (span <= 0) {
+      return 100;
+    }
+    const p: number = Math.round(((nowMin - t.startMin) / span) * 100);
+    return Math.max(0, Math.min(100, p));
+  }
+
+  /**
+   * 时间轴进度 0~100（含课前提前量与课后保留）。
+   *
+   * 只用于诊断/日志口径（"这张卡活到时间轴的百分之几"），**不上屏**：
+   * 课前它就在涨，当进度条用会误导。上屏一律用 `progressOf`。
+   */
+  static timelineProgressOf(t: LiveTarget, nowMin: number): number {
     const s: number = LiveViewPlan.timelineStart(t);
     const e: number = LiveViewPlan.timelineEnd(t);
     if (e <= s) {

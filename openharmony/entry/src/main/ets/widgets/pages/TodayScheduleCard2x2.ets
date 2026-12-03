@@ -35,6 +35,16 @@ struct TodayScheduleCard2x2 {
   @LocalStorageProp('lblTermNotStarted') lblVacation: string = '';
   @LocalStorageProp('lblNextClassTitle') lblNext: string = '';
   @LocalStorageProp('lblOngoing') lblOngoing: string = '';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   /** 解析缓存：build 里会问多次，JSON.parse 只做一次（原来每帧都 parse） */
   private cacheJson: string = '';
@@ -116,14 +126,14 @@ struct TodayScheduleCard2x2 {
     Row() {
       Text(this.refreshLabel)
         .fontSize(8)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .maxLines(1)
     }
     .height(HIT_H)
     .constraintSize({ minWidth: HIT_W })
     .padding({ left: 8, right: 8 })
     .borderRadius(HIT_H / 2)
-    .backgroundColor(CardKit.hit(this.isDark))
+    .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
@@ -151,7 +161,7 @@ struct TodayScheduleCard2x2 {
             Text(item.n)
               .fontSize(this.wide() ? 12 : 11)
               .fontWeight(act === index ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(CardKit.textPrimary(this.isDark))
+              .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .flexShrink(1)
@@ -181,7 +191,7 @@ struct TodayScheduleCard2x2 {
           if (this.wide() && item.r.length > 0) {
             Text(item.r)
               .fontSize(9)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
@@ -192,7 +202,7 @@ struct TodayScheduleCard2x2 {
         .alignItems(HorizontalAlign.Start)
         Text(item.t)
           .fontSize(this.wide() ? 10 : 9)
-          .fontColor(CardKit.brand(this.isDark))
+          .fontColor(CardKit.accentOn(this.isDark, this.textColor))
           .maxLines(1)
           .flexShrink(0)
           .margin({ left: 4 })
@@ -213,7 +223,7 @@ struct TodayScheduleCard2x2 {
         .width('100%')
         .height(2)
         .borderRadius(1)
-        .backgroundColor(CardKit.chip(this.isDark))
+        .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.chip(this.isDark)))
         .margin({ top: 3 })
       }
     }
@@ -226,7 +236,7 @@ struct TodayScheduleCard2x2 {
       bottom: 2
     })
     .borderRadius(7)
-    .backgroundColor(act === index ? CardKit.brandSoft(this.isDark) : '#00000000')
+    .backgroundColor(act === index ? CardKit.brandSoftOn(this.isDark, this.textColor) : '#00000000')
     .margin({ bottom: this.wide() ? 4 : 3 })
     .onClick(() => {
       this.openToday();
@@ -239,12 +249,12 @@ struct TodayScheduleCard2x2 {
     Column() {
       Text(title)
         .fontSize(this.wide() ? 13 : 12)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .textAlign(TextAlign.Center)
       if (hint.length > 0) {
         Text(hint)
           .fontSize(9)
-          .fontColor(CardKit.textTertiary(this.isDark))
+          .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           .margin({ top: 3 })
           .textAlign(TextAlign.Center)
           .maxLines(2)
@@ -253,7 +263,7 @@ struct TodayScheduleCard2x2 {
       if (this.weekLabel.length > 0) {
         Text(this.weekLabel)
           .fontSize(8)
-          .fontColor(CardKit.textTertiary(this.isDark))
+          .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
           .margin({ top: 5 })
       }
     }
@@ -269,12 +279,12 @@ struct TodayScheduleCard2x2 {
         Text(this.lblTitle)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
         Blank()
         Text(this.dateLabel)
           .fontSize(9)
-          .fontColor(CardKit.textSecondary(this.isDark))
+          .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           .maxLines(1)
       }
       .width('100%')
@@ -301,7 +311,7 @@ struct TodayScheduleCard2x2 {
         Row() {
           Text(this.weekLabel)
             .fontSize(8)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .maxLines(1)
           Blank()
           // 刷新热区：用户想手动刷新时不用去应用里下拉
@@ -314,7 +324,7 @@ struct TodayScheduleCard2x2 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.openToday();

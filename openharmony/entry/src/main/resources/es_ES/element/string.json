@@ -91,6 +91,70 @@
     {
       "name": "BackgroundWorkAbility_desc",
       "value": "Comprueba periódicamente nuevas notas y avisos y notifica los cambios"
+    },
+    {
+      "name": "next_class_lock_1x1_name",
+      "value": "Próxima clase"
+    },
+    {
+      "name": "next_class_lock_1x1_desc",
+      "value": "Tiempo restante y aula"
+    },
+    {
+      "name": "next_class_lock_1x2_name",
+      "value": "Próxima clase"
+    },
+    {
+      "name": "next_class_lock_1x2_desc",
+      "value": "Tiempo restante y aula"
+    },
+    {
+      "name": "class_preview_solid_card_name",
+      "value": "Próxima clase · Opaco"
+    },
+    {
+      "name": "class_preview_solid_card_desc",
+      "value": "Clases de hoy y mañana de un vistazo; toca la fecha para cambiar (fondo opaco, no sigue el fondo de pantalla)"
+    },
+    {
+      "name": "exam_countdown_solid_card_name",
+      "value": "Cuenta atrás · Opaco"
+    },
+    {
+      "name": "exam_countdown_solid_card_desc",
+      "value": "Desliza entre varios exámenes y toca para elegir el que sigues (fondo opaco, no sigue el fondo de pantalla)"
+    },
+    {
+      "name": "today_schedule_solid_card_name",
+      "value": "Clases de hoy · Opaco"
+    },
+    {
+      "name": "today_schedule_solid_card_desc",
+      "value": "Muestra las clases de hoy (fondo opaco, no sigue el fondo de pantalla)"
+    },
+    {
+      "name": "score_solid_card_name",
+      "value": "Expediente · Opaco"
+    },
+    {
+      "name": "score_solid_card_desc",
+      "value": "Muestra la media de notas, el puesto y los créditos cursados (fondo opaco, no sigue el fondo de pantalla)"
+    },
+    {
+      "name": "weekly_grid_solid_card_name",
+      "value": "Horario semanal · Opaco"
+    },
+    {
+      "name": "weekly_grid_solid_card_desc",
+      "value": "Los siete días de un vistazo (fondo opaco, no sigue el fondo de pantalla)"
+    },
+    {
+      "name": "next_class_solid_card_name",
+      "value": "Próxima clase · Opaco"
+    },
+    {
+      "name": "next_class_solid_card_desc",
+      "value": "Hora y aula de la clase actual o siguiente (fondo opaco, no sigue el fondo de pantalla)"
     }
   ]
 }

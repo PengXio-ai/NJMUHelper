@@ -30,6 +30,16 @@ struct ScoreCard2x2 {
   @LocalStorageProp('lblRank') lblRank: string = '';
   @LocalStorageProp('lblCredit') lblCredit: string = '';
   @LocalStorageProp('lblGpa') lblGpa: string = 'GPA';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   private wide(): boolean {
     return this.formSize === '2*4' || this.formSize === '4*4';
@@ -56,14 +66,14 @@ struct ScoreCard2x2 {
     Row() {
       Text(this.refreshLabel)
         .fontSize(8)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .maxLines(1)
     }
     .height(HIT_H)
     .constraintSize({ minWidth: HIT_W })
     .padding({ left: 8, right: 8 })
     .borderRadius(HIT_H / 2)
-    .backgroundColor(CardKit.hit(this.isDark))
+    .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
@@ -86,12 +96,12 @@ struct ScoreCard2x2 {
       Text(value)
         .fontSize(this.wide() ? 17 : 13)
         .fontWeight(FontWeight.Bold)
-        .fontColor(CardKit.textPrimary(this.isDark))
+        .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(label)
         .fontSize(this.wide() ? 9 : 8)
-        .fontColor(CardKit.textTertiary(this.isDark))
+        .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
         .margin({ top: this.wide() ? 2 : 1 })
         .maxLines(1)
     }
@@ -105,7 +115,7 @@ struct ScoreCard2x2 {
         Text(this.lblTitle)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
         Blank()
         this.refreshPill()
@@ -118,17 +128,17 @@ struct ScoreCard2x2 {
           Text(this.scoreGpa)
             .fontSize(this.wide() ? 40 : 28)
             .fontWeight(FontWeight.Bold)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .maxLines(1)
           Text(this.lblGpa)
             .fontSize(9)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .margin({ left: 4, bottom: 5 })
           Blank()
           if (this.showBar()) {
             Text(`${this.scorePercent}%`)
               .fontSize(10)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .margin({ bottom: 5 })
           }
         }
@@ -148,14 +158,14 @@ struct ScoreCard2x2 {
           .width('100%')
           .height(this.wide() ? 6 : 3)
           .borderRadius(this.wide() ? 3 : 2)
-          .backgroundColor(CardKit.chip(this.isDark))
+          .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.chip(this.isDark)))
           .margin({ top: this.wide() ? 5 : 4 })
         }
 
         if (this.scoreTerm.length > 0) {
           Text(this.scoreTerm)
             .fontSize(8)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
@@ -163,7 +173,7 @@ struct ScoreCard2x2 {
         }
 
         if (this.wide()) {
-          Divider().color(CardKit.divider(this.isDark)).margin({ top: 7, bottom: 6 })
+          Divider().color(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.divider(this.isDark))).margin({ top: 7, bottom: 6 })
         } else {
           Blank().layoutWeight(1)
         }
@@ -180,7 +190,7 @@ struct ScoreCard2x2 {
           Blank()
           Text(this.lblOpen)
             .fontSize(9)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .maxLines(1)
             .width('100%')
             .margin({ top: 8 })
@@ -189,14 +199,14 @@ struct ScoreCard2x2 {
         Column() {
           Text(this.lblNoScore)
             .fontSize(12)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           Text(this.lblHint)
             .fontSize(9)
-            .fontColor(CardKit.textTertiary(this.isDark))
+            .fontColor(CardKit.tertiaryOn(this.isDark, this.textColor))
             .margin({ top: 3 })
           Text(this.lblOpen)
             .fontSize(9)
-            .fontColor(CardKit.brand(this.isDark))
+            .fontColor(CardKit.accentOn(this.isDark, this.textColor))
             .margin({ top: 6 })
         }
         .width('100%')
@@ -208,7 +218,7 @@ struct ScoreCard2x2 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.open();

@@ -860,6 +860,7 @@ export struct ScoreView {
           .fontSize(20)
           .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
           .fontColor(this.scoreColor(item))
+          .blur(SensitiveText.blurOf(this.privacyRev))
         Text(`绩点 ${ScoreMetricsCalc.numText(item.gradePoint, 1)}`)
           .fontSize(10)
           .fontColor(GlassMaterial.grayTertiary(this.grayTick, $r('app.color.text_tertiary'))).fontStyle(GlassMaterial.styleItalic(this.grayTick)).fontWeight(GlassMaterial.styleWeight(this.grayTick)).linearGradient({ angle: 90, colors: GlassMaterial.styleGlowColors(this.grayTick) })
@@ -901,6 +902,7 @@ export struct ScoreView {
             .fontSize(28)
             .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
             .fontColor(this.scoreColor(this.selectedItem))
+            .blur(SensitiveText.blurOf(this.privacyRev) * 1.4)
             .maxLines(1)
         }
         .width('100%')

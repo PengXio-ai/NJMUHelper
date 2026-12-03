@@ -89,15 +89,199 @@ export const HIT_H: number = 22;
 /** 热区最小宽度（vp）：‹ › 这类单字符热区太窄，补到 20 才点得稳 */
 export const HIT_W: number = 20;
 
+/**
+ * #RRGGBB / #AARRGGBB → 把 alpha 换成 a（0~1），其余通道不动。
+ *
+ * 透明卡片拿到的只有一个反色**主文字色**，次级/三级字必须由它派生，
+ * 否则壁纸是暖白时主字偏暖、次级字偏冷灰，同一张卡上出现两种色温。
+ * 层级靠 alpha 而不是靠换色：任意壁纸上「主 100% > 次级 76% > 三级 60%」的关系都成立。
+ */
+export function withAlpha(hex: string, a: number): string {
+  let body: string = hex;
+  if (body.length === 9) {
+    body = body.substring(3);
+  }
+  if (body.length !== 7) {
+    return hex;
+  }
+  const v: number = Math.round(Math.max(0, Math.min(1, a)) * 255);
+  const h: string = v.toString(16).toUpperCase();
+  return `#${h.length === 1 ? `0${h}` : h}${body.substring(1)}`;
+}
+
+/**
+ * #RRGGBB / #AARRGGBB 的相对亮度（0~1，sRGB 简化式）。
+ * 只用它回答一个问题：壁纸是深的还是浅的 —— 深了就用浅字，浅了就用深字。
+ */
+export function luminanceOf(hex: string): number {
+  const body: string = hex.length === 9 ? hex.substring(3) : hex;
+  if (body.length !== 7) {
+    return -1;
+  }
+  const r: number = parseInt(body.substring(1, 3), 16) / 255;
+  const g: number = parseInt(body.substring(3, 5), 16) / 255;
+  const b: number = parseInt(body.substring(5, 7), 16) / 255;
+  if (isNaN(r) || isNaN(g) || isNaN(b)) {
+    return -1;
+  }
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * 规范化颜色串：`#RGB` / `#RRGGBB` / `#AARRGGBB` → 大写 `#RRGGBB` / `#AARRGGBB`。
+ *
+ * 非法一律返回空串，调用方据此退回默认配色。
+ * 为什么必须校验：卡片侧 `.backgroundColor(非法值)` 不报错，而是**画成透明**——
+ * 一张自定义成 `#12` 的卡会整张消失，用户只会说"卡片没了"，根本查不到是色值问题。
+ */
+export function normHex(v: string): string {
+  let s: string = (v ?? '').trim();
+  if (s.length === 0 || s.charAt(0) !== '#') {
+    return '';
+  }
+  s = s.substring(1).toUpperCase();
+  if (s.length === 3) {
+    // #RGB → #RRGGBB（每位复制一遍，与 CSS 的短写法同义）
+    s = `${s.charAt(0)}${s.charAt(0)}${s.charAt(1)}${s.charAt(1)}${s.charAt(2)}${s.charAt(2)}`;
+  }
+  if (s.length !== 6 && s.length !== 8) {
+    return '';
+  }
+  for (let i: number = 0; i < s.length; i++) {
+    const c: string = s.charAt(i);
+    const digit: boolean = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+    if (!digit) {
+      return '';
+    }
+  }
+  return `#${s}`;
+}
+
 export class CardKit {
   /**
    * 卡片底色：**不透明**。
    * 之前用 #F2FFFFFF（95% 白）+ form_config 的 transparencyEnabled，部分桌面/主题下
    * 会把卡片窗口做成透明，两种半透叠加后整张卡在壁纸上"看不见"。
    * 不透明底色 + 系统模糊（enableBlurBackground）既保证可见，视觉上也不闷。
+   *
+   * ⚠ 背板透明卡片（API 22+）走 {@link CardKit.cardBg}，不要直接改这里：
+   * 那是个「有系统反色才透明、没有就退回不透明」的开关，一刀切改透明会在
+   * 不下发反色的机型上变成「透明底 + 深色字」，深色壁纸下整张卡消失。
    */
   static card(dark: boolean): string {
     return dark ? DARK[0] : LIGHT[0];
+  }
+
+  /**
+   * 卡片根节点底色 —— 背板透明卡片与自定义外观的**唯一入口**。
+   *
+   * 优先级：**用户自定义底色 > 系统透明（反色）> 默认不透明卡底**。
+   * 顺序不能反：用户显式设了底色就该以他为准，哪怕系统同时下发了反色
+   * （那说明这张透明卡上用户还选了实色底，属于"我要半透明也自己配"的正常诉求）。
+   *
+   * @param textColor 系统下发的反色主文字色（`HOST_BG_INVERSE_COLOR_KEY` 的 mTextColor）。
+   *   **空串 = 系统没有下发**（旧机型 / 未开通权益 / 非透明场景 / 不透明版卡片）
+   *   ⇒ 保持不透明卡底。非空 ⇒ 全透明，让壁纸直接透出，文字由 {@link CardKit.primaryOn} 反色。
+   * @param customBg 用户自定义的卡片底色（空串 = 没设）。
+   *
+   * 为什么必须带反色判据：`transparencyEnabled` 只是「声明支持」，
+   * 系统是否真的下发反色取决于机型与壁纸。没有反色却透明，
+   * 就等于白卡时代那个坑的翻版（这次是黑卡）—— 用户会以为卡片坏了。
+   */
+  static cardBg(dark: boolean, textColor: string, customBg: string = ''): string {
+    if (customBg.length > 0) {
+      return customBg;
+    }
+    if (textColor.length > 0) {
+      return '#00000000';
+    }
+    return CardKit.card(dark);
+  }
+
+  /**
+   * 按背景色推导一个能读的前景色 —— 用户只设了底色、没设字色时用它。
+   *
+   * 阈值取 0.5 的相对亮度：再低会把中灰底判成"深底配浅字"，8vp 的小字直接糊掉。
+   * 输出的两个值不是纯黑纯白，而是与 `LIGHT[1]` / `DARK[1]` 同源，
+   * 免得自定义底色上出现「比系统其它文字更刺眼」的纯白。
+   *
+   * @param bg `#RRGGBB` / `#AARRGGBB`；带 alpha 时按去 alpha 的 RGB 判断
+   *   （半透明底叠在壁纸上的真实亮度卡片侧算不出来，取 RGB 是本机可做的最稳近似）
+   * @returns 前景色；无法解析返回空串（调用方应退回默认配色）
+   */
+  static textOnBg(bg: string): string {
+    const lum: number = luminanceOf(bg);
+    if (lum < 0) {
+      return '';
+    }
+    return lum > 0.5 ? LIGHT[1] : '#F5F8FC';
+  }
+
+  /** 主文字：有反色用反色（精确贴合壁纸），没有就退回标准卡底配色 */
+  static primaryOn(dark: boolean, textColor: string): string {
+    return textColor.length > 0 ? textColor : CardKit.textPrimary(dark);
+  }
+
+  /** 次级文字：反色主字的 76% alpha（对比度仍 > 4.5） */
+  static secondaryOn(dark: boolean, textColor: string): string {
+    return textColor.length > 0 ? withAlpha(textColor, 0.76) : CardKit.textSecondary(dark);
+  }
+
+  /** 三级文字：反色主字的 58% alpha（8~9vp 小字，卡面文字下限） */
+  static tertiaryOn(dark: boolean, textColor: string): string {
+    return textColor.length > 0 ? withAlpha(textColor, 0.58) : CardKit.textTertiary(dark);
+  }
+
+  /**
+   * 面（热区底 / 进度槽 / 分隔线）：透明卡片上没有「卡底」可叠，
+   * 只能拿反色主字压成极淡的一层。0.12 在深浅壁纸上都刚好"看得见但不抢字"。
+   */
+  static surfaceOn(dark: boolean, textColor: string, base: string): string {
+    return textColor.length > 0 ? withAlpha(textColor, 0.12) : base;
+  }
+
+  /**
+   * 品牌淡底（状态胶囊 / 选中行底的透明版）。
+   *
+   * 不透明卡上用 brandSoft 是一块淡蓝底；透明卡上那块淡蓝底会浮在壁纸中间，
+   * 像贴了个小色块。这里改成品牌色的 18% 叠加 —— 颜色语义不变（还是"品牌色的一层"），
+   * 只是从"调过的实色"换成"真正带 alpha 的半透"。
+   */
+  static brandSoftOn(dark: boolean, textColor: string): string {
+    if (textColor.length === 0) {
+      return CardKit.brandSoft(dark);
+    }
+    return withAlpha(CardKit.brand(dark), 0.18);
+  }
+
+  /** 强调橙淡底的透明版（考试卡「当前场」行底） */
+  static warnSoftOn(dark: boolean, textColor: string): string {
+    if (textColor.length === 0) {
+      return CardKit.warnSoft(dark);
+    }
+    return withAlpha(CardKit.warn(dark), 0.18);
+  }
+
+  /**
+   * 品牌强调色 —— 当**文字色**直接画在卡面上时的唯一入口。
+   *
+   * 不透明卡上有卡底可算对比度，`brand` 两套都过 4.5；
+   * 透明卡上没有卡底，文字直接坐在壁纸上，而壁纸深浅未知：
+   * 深色壁纸上 #0A66C2 只有 2.4 左右，等于把状态文字弄丢了。
+   *
+   * 反色 textColor 是壁纸背景的**取反**，正好可以反推壁纸深浅：
+   * textColor 亮 ⇒ 壁纸深 ⇒ 用浅色品牌蓝（DARK[4] #6BA6F0），反之用 LIGHT[4]。
+   * 这样不管壁纸多花，强调色都保持可读，且仍是"品牌蓝"这一支色。
+   */
+  static accentOn(dark: boolean, textColor: string): string {
+    if (textColor.length === 0) {
+      return CardKit.brand(dark);
+    }
+    const lum: number = luminanceOf(textColor);
+    if (lum < 0) {
+      return CardKit.brand(dark);
+    }
+    return lum > 0.5 ? DARK[4] : LIGHT[4];
   }
 
   /** 卡片实底（空态/图片底） */

@@ -27,6 +27,16 @@ struct WeeklyGridCard4x4 {
   @LocalStorageProp('weeklyEmpty') weeklyEmpty: boolean = true;
   @LocalStorageProp('lblWeeklyTitle') lblTitle: string = '';
   @LocalStorageProp('lblNoClassWeek') lblEmpty: string = '';
+  /** 系统下发的反色主文字色（背板透明卡片）；空串＝没下发，退回不透明卡底 + 标准配色 */
+  @LocalStorageProp('textColor') textColor: string = '';
+  /**
+   * 用户自定义的卡片底色（'' = 用默认卡底）。
+   *
+   * 与 textColor 分开读：textColor 决定「是否走壁纸透明」，这个决定「底色画成什么」。
+   * 合成一个字段会让「设了实色底 + 系统也下发了反色」变成透明底配自定义字色。
+   * 非法值在 Ability 侧已被清成空串，卡片侧不再重复校验（渲染进程越简单越稳）。
+   */
+  @LocalStorageProp('cardBg') cardBg: string = '';
 
   /** 网格与星期名按 payload 文本缓存：build 里每列都会问一次，不能每列都 JSON.parse */
   private cacheJson: string = '';
@@ -135,14 +145,14 @@ struct WeeklyGridCard4x4 {
     Row() {
       Text(this.refreshLabel)
         .fontSize(8)
-        .fontColor(CardKit.textSecondary(this.isDark))
+        .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
         .maxLines(1)
     }
     .height(HIT_H)
     .constraintSize({ minWidth: HIT_W })
     .padding({ left: 8, right: 8 })
     .borderRadius(HIT_H / 2)
-    .backgroundColor(CardKit.hit(this.isDark))
+    .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .margin({ left: 6 })
@@ -157,7 +167,7 @@ struct WeeklyGridCard4x4 {
       Text(this.weekdays()[dayIndex])
         .fontSize(9)
         .fontWeight(this.isToday(dayIndex) ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.isToday(dayIndex) ? CardKit.brandOn(this.isDark) : CardKit.textTertiary(this.isDark))
+        .fontColor(this.isToday(dayIndex) ? CardKit.brandOn(this.isDark) : CardKit.tertiaryOn(this.isDark, this.textColor))
         .textAlign(TextAlign.Center)
         .width('100%')
         .height(14)
@@ -187,6 +197,10 @@ struct WeeklyGridCard4x4 {
           .width('100%')
           .padding({ left: 3, right: 2, top: 2, bottom: 2 })
           .borderRadius(4)
+          // 课程块**故意保持不透明**：fg/bg 是成对调过的语义色对（8 门课 8 种色），
+          // 把底色做成半透会让 fg 的对比度随壁纸浮动，直接跌破 4.5；
+          // 而且"这门课是蓝色、那门课是绿色"的识别性会跟壁纸混在一起。
+          // 透明卡片的合规要求也包含"非透明区域 ≥10%"，这些课程块正是那部分内容。
           .backgroundColor(CardKit.bg(this.isDark, item.c))
           // 正在上：加一层品牌色描边（只改边框，不改底色，课程配色语义不丢）
           .border({
@@ -212,10 +226,12 @@ struct WeeklyGridCard4x4 {
       bottom: this.isToday(dayIndex) ? 2 : 0
     })
     .borderRadius(6)
-    .backgroundColor(this.isToday(dayIndex) ? CardKit.todayCol(this.isDark) : '#00000000')
+    .backgroundColor(this.isToday(dayIndex)
+      ? CardKit.surfaceOn(this.isDark, this.textColor, CardKit.todayCol(this.isDark))
+      : '#00000000')
     .border({
       width: this.isToday(dayIndex) ? 1 : 0,
-      color: CardKit.divider(this.isDark)
+      color: CardKit.surfaceOn(this.isDark, this.textColor, CardKit.divider(this.isDark))
     })
     .alignItems(HorizontalAlign.Center)
   }
@@ -226,12 +242,12 @@ struct WeeklyGridCard4x4 {
         Text(this.lblTitle)
           .fontSize(14)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CardKit.textPrimary(this.isDark))
+          .fontColor(CardKit.primaryOn(this.isDark, this.textColor))
           .maxLines(1)
         Blank()
         Text(this.weekLabel)
           .fontSize(9)
-          .fontColor(CardKit.brand(this.isDark))
+          .fontColor(CardKit.accentOn(this.isDark, this.textColor))
           .maxLines(1)
         this.refreshPill()
       }
@@ -243,18 +259,18 @@ struct WeeklyGridCard4x4 {
         Column() {
           Text(this.lblEmpty)
             .fontSize(12)
-            .fontColor(CardKit.textSecondary(this.isDark))
+            .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
           Row() {
             Text(this.refreshLabel)
               .fontSize(8)
-              .fontColor(CardKit.textSecondary(this.isDark))
+              .fontColor(CardKit.secondaryOn(this.isDark, this.textColor))
               .maxLines(1)
           }
           .height(HIT_H)
           .constraintSize({ minWidth: HIT_W })
           .padding({ left: 8, right: 8 })
           .borderRadius(HIT_H / 2)
-          .backgroundColor(CardKit.hit(this.isDark))
+          .backgroundColor(CardKit.surfaceOn(this.isDark, this.textColor, CardKit.hit(this.isDark)))
           .justifyContent(FlexAlign.Center)
           .alignItems(VerticalAlign.Center)
           .margin({ top: 6 })
@@ -280,7 +296,7 @@ struct WeeklyGridCard4x4 {
     .width('100%')
     .height('100%')
     .padding(12)
-    .backgroundColor(CardKit.card(this.isDark))
+    .backgroundColor(CardKit.cardBg(this.isDark, this.textColor, this.cardBg))
     .borderRadius(16)
     .onClick(() => {
       this.open();

@@ -182,7 +182,9 @@ export struct NoticePage {
         .fontWeight(this.fwMode === 'follow' ? (item.read ? FontWeight.Normal : FontWeight.Medium) : AppearanceStore.fontWeight(item.read ? FontWeight.Normal : FontWeight.Medium))
         .fontColor($r('app.color.text_primary'))
         // 单行：标题已经过 briefTitle 简化，换行会把卡片撑回"半条正文"的高度
-        .maxLines(1)
+        // → 2.10.45 放宽到 3 行：briefTitle 不再硬截字，长标题（整段正文型消息）
+        //   在列表里也能读到完整的第一句，而不是「……标…」这种半句话
+        .maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .margin({ top: 10 })
@@ -546,13 +548,13 @@ export struct NoticeDetailPage {
               .alignItems(VerticalAlign.Center)
               .margin({ bottom: 12 })
 
-              // 标题：简化后最多两行。完整内容在正文里 —— 标题不再兼任"正文摘要"。
+              // 标题：**不设行数上限**。教务消息里"标题即全文"的情况很常见，
+              // 一旦给 maxLines(2) 就会把没有句读的长标题裁掉，而此刻正文是空的
+              // ⇒ 用户看到的消息被腰斩（2.10.45 之前正是这样）。
               Text(this.head)
                 .fontSize(21)
                 .lineHeight(31)
                 .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
-                .maxLines(2)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .fontColor($r('app.color.text_primary'))
                 .width('100%')
 
@@ -571,8 +573,10 @@ export struct NoticeDetailPage {
                   this.paraBlock(line, idx)
                   // key 带下标与长度：刷新后内容变了必须重跑生成器，否则沿用旧节点
                 }, (line: string, idx: number) => `p_${idx}_${line.length}`)
-              } else {
-                // 空态：这条消息本身就一句话（标题即全文），不该留一片白，也不该只给红字
+              } else if (this.head.length <= 60) {
+                // 空态：这条消息本身就一句话（标题即全文），不该留一片白，也不该只给红字。
+                // ⚠ 只在**标题确实短**时才提示「只有标题」：长标题被当成全文显示时
+                //   （无句读的长消息），内容就在上面的标题里，再说"没有更多正文"是自相矛盾。
                 Column() {
                   Image($r('app.media.doc_text_badge_magnifyingglass'))
                     .width(26)

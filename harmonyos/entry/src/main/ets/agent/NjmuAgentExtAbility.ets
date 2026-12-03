@@ -40,16 +40,60 @@ import {
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DataStore } from '../common/DataStore';
+import { forget as memoForget } from './AgentMemo';
+import { openingText } from './AgentNav';
 import { AgentQuery } from './AgentQuery';
 import { AgentTrace } from './AgentTrace';
 
 const TAG: string = 'NjmuAgent';
 const DOMAIN: number = 0x0000;
 
-/** A2A 方法名（SDK 声明里明确只有这三个 + 协议扩展指令） */
+/** A2A 方法名（SDK 声明里明确有这四个） */
 const M_EXECUTE: string = 'Execute';
 const M_CANCEL: string = 'Cancel';
 const M_PERCEPTION: string = 'PerceptionSuggest';
+/**
+ * 开场白：小艺在初始化期间调用，取「用户还没说话时先显示的那句话」。
+ *
+ * ⚠⚠ 这一条原来根本没处理 —— 它落进 Execute 的链路，`getUserInput()` 是空串，
+ *   于是被当成「空输入」返回**15 条的能力长清单**。用户打开对话框第一眼看到的就是
+ *   一篇目录，观感就是「这助手在念稿子」。审核侧同样会把它当成答非所问。
+ */
+const M_OPENING: string = 'GetOpening';
+
+/**
+ * 单轮耗时预算（《端 A2A 优化规范》§3.4）。
+ *
+ * ⚠ 与本项目的真实形态有关，别照抄文档的字面意思：
+ *   文档预设「推理 20s」，而这里的 `AgentQuery.answer` 是**同步纯函数**，
+ *   正常 5~80ms 就返回（读缓存 + 拼模板）。真跑到 8s 以上只有一个原因：
+ *   同步 IO 卡住了（大 JSON 解析 / 闪存抖动 / 主进程正在整表重写）。
+ *   所以这两个阈值的用途是**取证 + 降速告警**，不是中断 ——
+ *   同步代码没法从外面掐断，硬写一个 `setTimeout` 也只是给用户一句
+ *   「超时了」把已经算出来的答案扔了，负价值。
+ *   唯一会真的判 FAILED 的情形：超过总预算**且一条答案都没拿到**。
+ */
+const BUDGET_WARN_MS: number = 8000;
+const BUDGET_FAIL_MS: number = 20000;
+
+/** 幂等表存活时间：对齐 §2.2「会话池闲置 300s 销毁」 */
+const IDEM_TTL_MS: number = 300 * 1000;
+/** 幂等表最多留几条（扩展进程是短命的，超过就丢最旧） */
+const IDEM_MAX: number = 16;
+
+/**
+ * 幂等条目：同一条消息被投递两次时直接回放，不重跑查询。
+ *
+ * 为什么键里要有 `taskId` 而不是只放输入指纹：
+ *   用户在同一个对话窗里**真的可以连问两遍同一句**（"今天有什么课"问两遍很正常），
+ *   那是两个不同 task，必须各答各的。只有「同一个 task 内同一个输入再来一次」
+ *   才是 IPC 重传。混在一起做会导致第二次追问被当成重传、直接回放旧答案。
+ */
+interface IdemEntry {
+  key: string;
+  text: string;
+  at: number;
+}
 
 export default class NjmuAgentExtAbility extends AgentExtensionAbility {
   private server: Server | null = null;
@@ -57,6 +101,8 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
   private lastWant: Want | null = null;
   /** 本进程内重建过几次（诊断用；异常增长说明 createA2AServer 一直在失败） */
   private rebuilds: number = 0;
+  /** 幂等表（进程内即可：重传必然发生在同一次连接里） */
+  private idem: IdemEntry[] = [];
 
   onCreate(want: Want): void {
     // ⚠ 先注入 Context：后面所有查询都依赖它定位 kv_big 目录
@@ -207,6 +253,8 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
       // ignore
     }
     this.server = null;
+    // §2.2：销毁时必须把会话池与幂等表一起放掉，不能靠 GC 等到进程回收
+    this.idem = [];
     AgentTrace.event('DESTROY', `进程退出，累计重建 ${this.rebuilds} 次`);
   }
 
@@ -228,8 +276,30 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
       return;
     }
     AgentTrace.event('TASK', `开始 ${method} task=${AgentTraceTail(taskId)}`);
+
+    // ⚠⚠ 会话 id 必须**先于** Cancel 分支取到：
+    //   §3.1 要求「收到 Cancel 立即终止并释放资源」，而本项目的“资源”就是
+    //   `AgentMemo` 里那条会话语境。原来 Cancel 在取 ctxId 之前就 return 了，
+    //   于是用户点取消之后，下一句「那明天呢」还会接着**被取消那轮**的意图答 —— 张冠李戴。
+    const ctxId: string = this.ctxIdOf(context);
+
     if (method === M_CANCEL) {
+      if (ctxId.length > 0) {
+        memoForget(ctxId);
+        AgentTrace.event('CANCEL', `已清空会话语境 ctx=${AgentTraceTail(ctxId)}`);
+      }
+      this.idemDropTask(taskId);
+      AgentTrace.event('STATE', `CANCELED task=${AgentTraceTail(taskId)}`);
       this.finish(server, taskId, TaskState.CANCELED, '已取消。');
+      return;
+    }
+
+    // ── 开场白 / 感知建议：用户还没提问 ──
+    // ⚠ 这两个方法拿不到用户输入，必须走各自的话术，不能混进下面的查询链路
+    //   （混进去 = 空输入 = 15 条能力长清单，第一屏劝退）。
+    if (method === M_OPENING || method === M_PERCEPTION) {
+      AgentTrace.event('TASK', `${method} task=${AgentTraceTail(taskId)}`);
+      this.deliver(server, taskId, openingText(), 0);
       return;
     }
 
@@ -238,10 +308,11 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
     //   一旦它抛错，整个 handleTask 直接崩，状态永远停在 SUBMITTED，小艺侧一直转圈。
     //   现在的纪律：**任何异常都必须落到 finish()**，宁可回一句出错，也不能悬挂。
     let answer: string = '';
+    const t0: number = Date.now();
     try {
       const working: TaskStatus = { state: TaskState.WORKING, message: this.message('正在读取本机缓存…') };
       server.updateStatus(taskId, working);
-      AgentTrace.event('TASK', 'WORKING 已下发');
+      AgentTrace.event('STATE', `WORKING task=${AgentTraceTail(taskId)}`);
 
       // Execute 与 PerceptionSuggest 共用一条链路：读缓存 → 出话术
       // PerceptionSuggest 阶段用户还没提问，getUserInput 可能为空 → AgentQuery 返回能力说明
@@ -254,21 +325,34 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
           input = '';
         }
       }
+      AgentTrace.detail('CTX', `ctx=${AgentTraceTail(ctxId)}`);
       // ⚠ 只记长度与片段（片段受 log_enabled 控制），不无条件落用户原话
       AgentTrace.detail('ASK', `len=${input.length} 「${input}」`);
-      const t0: number = Date.now();
-      answer = AgentQuery.answer(input);
-      AgentTrace.event('TASK', `answer 用时 ${Date.now() - t0}ms len=${answer.length}`);
+
+      // ── 幂等（§3.3）：同 task + 同输入再来一次 = IPC 重传，直接回放 ──
+      const idemKey: string = idemKeyOf(taskId, method, input);
+      const cached: string = this.idemGet(idemKey);
+      if (cached.length > 0) {
+        AgentTrace.event('IDEM', `hit task=${AgentTraceTail(taskId)} 回放 ${cached.length} 字`);
+        // ⚠⚠⚠ 回放必须**走同一条交付路径**（artifact + 终态）。
+        //   原来这里只 finish(COMPLETED)，没发 artifact —— 状态是"已完成"，界面却一个字都没有，
+        //   看起来就是「问了不出答复」。IPC 重传越频繁，这个坑越显眼。
+        this.deliver(server, taskId, cached, Date.now() - t0);
+        return;
+      }
+
+      answer = AgentQuery.answer(input, ctxId);
+      // ⚠ 这一行必须带 task 尾号：`agent_metrics.py` 靠它把耗时归到具体任务上。
+      //   只写「answer 用时 Xms」的话，多任务交织时无法配对，指标报表里的 P50/P95 全是 0。
+      AgentTrace.event('TASK', `answer 用时 ${Date.now() - t0}ms len=${answer.length} task=${AgentTraceTail(taskId)}`);
+      // 自检结论（§5.1 审查校验器 / §10.1 幻觉率口径）：pass 或规则码
+      const codes: string = AgentQuery.verifyCodes();
+      AgentTrace.event('VERIFY', codes.length > 0 ? codes : 'pass');
       AgentTrace.detail('ANS', answer);
       if (answer.length === 0) {
         answer = '没有查到内容。';
       }
-
-      const part: Part = { text: answer, mediaType: 'text/plain' };
-      const parts: Part[] = [part];
-      const artifact: TaskArtifactParam = { parts: parts, name: 'query-result' };
-      server.addArtifact(taskId, artifact);
-      AgentTrace.event('TASK', 'artifact 已下发');
+      this.idemPut(idemKey, answer);
     } catch (e) {
       AgentTrace.event('TASK', `handleTask 主体抛错 ${AgentTraceErr(e as Object)}`);
       if (answer.length === 0) {
@@ -276,8 +360,62 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
       }
     }
 
-    // 无条件收尾：无论上面是否抛错，都必须把状态推出 WORKING/SUBMITTED
-    this.finish(server, taskId, TaskState.COMPLETED, answer);
+    // ── 耗时预算（§3.4）──
+    // ⚠ 只有「超预算且一句话都没算出来」才判 FAILED：答案已经在手里还丢掉，是负价值。
+    const dur: number = Date.now() - t0;
+    if (answer.length === 0 && dur > BUDGET_FAIL_MS) {
+      AgentTrace.event('BUDGET', `FAILED dur=${dur}ms 超总预算 ${BUDGET_FAIL_MS}ms 且无答案`);
+      this.finish(server, taskId, TaskState.FAILED, '当前任务执行超时，请简化重试。');
+      return;
+    }
+    if (dur > BUDGET_WARN_MS) {
+      AgentTrace.event('BUDGET', `慢 dur=${dur}ms 超单轮预算 ${BUDGET_WARN_MS}ms（数据同步中？）`);
+    }
+
+    // 无条件收尾：artifact（答案正文）+ 终态，二者必须成对
+    this.deliver(server, taskId, answer, dur);
+  }
+
+  /**
+   * 交付一次答复：`addArtifact`（答案正文）+ `updateStatus`（终态）。
+   *
+   * ⚠⚠⚠ 这两步必须**成对**出现，且顺序是 artifact 在前。SDK 注释原文：
+   *   "The agent should read necessary information from the context, update task status with
+   *    `updateStatus` and return artifact with `addArtifact`. **Once the status is updated to a
+   *    state that is not WORKING or SUBMITTED, this execution is considered complete.**"
+   *   一旦状态被推到终态，这一次执行就算结束了 —— 之后再补 artifact 平台多半不收。
+   *   反过来只发 artifact 不改状态，用户侧会一直转圈等结果。
+   *
+   *   所以「正常答复 / 幂等回放 / 异常兜底」三条路径全部走这里，不允许各写一套。
+   *   之前幂等分支只 `finish(COMPLETED)` 不 `addArtifact`，状态是"已完成"、界面一个字都没有，
+   *   看起来就是「问了不出答复」。
+   *
+   * ⚠ `artifactId` 必须显式给 GUID。声明里它是 `artifactId?: string` 可选，
+   *   但平台按 GUID 做去重与引用；缺省时若 SDK 内部生成失败，artifact 会被静默丢弃，
+   *   现象恰好是「有状态、没内容」。
+   * ⚠ `lastChunk: true` 显式声明「一次发完」。默认 false 是留给分片流的，
+   *   一次性答复不置 true，有的客户端会认为还有后续，一直等。
+   */
+  private deliver(server: Server, taskId: string, text: string, durMs: number): void {
+    const body: string = text.length > 0 ? text : '没有查到内容。';
+    try {
+      const part: Part = { text: body, mediaType: 'text/plain' };
+      const parts: Part[] = [part];
+      const artifact: TaskArtifactParam = {
+        artifactId: util.generateRandomUUID(),
+        parts: parts,
+        name: 'query-result',
+        lastChunk: true
+      };
+      server.addArtifact(taskId, artifact);
+      AgentTrace.event('TASK', `artifact 已下发 ${body.length} 字 task=${AgentTraceTail(taskId)}`);
+    } catch (e) {
+      // ⚠ 发不出去也不能就此放弃：终态的 message 里还带一份正文，
+      //   平台至少能把这句话显示出来。这一步失败才是真正的「不出答复」。
+      AgentTrace.event('TASK', `addArtifact 失败 ${AgentTraceErr(e as Object)} task=${AgentTraceTail(taskId)}`);
+    }
+    AgentTrace.event('DELIVER', `dur=${durMs}ms len=${body.length} task=${AgentTraceTail(taskId)}`);
+    this.finish(server, taskId, TaskState.COMPLETED, body);
   }
 
   /**
@@ -309,9 +447,73 @@ export default class NjmuAgentExtAbility extends AgentExtensionAbility {
     try {
       const status: TaskStatus = { state: state, message: this.message(text) };
       server.updateStatus(taskId, status);
-      AgentTrace.event('DONE', `终态=${state} task=${AgentTraceTail(taskId)}`);
+      // 统一用 STATE 标签：§3.1 要求「每一次状态变更都留痕」，指标脚本按这个标签统计终态分布
+      AgentTrace.event('STATE', `终态=${state} task=${AgentTraceTail(taskId)}`);
     } catch (e) {
-      AgentTrace.event('DONE', `收尾失败 ${AgentTraceErr(e as Object)} task=${AgentTraceTail(taskId)}`);
+      AgentTrace.event('STATE', `收尾失败 ${AgentTraceErr(e as Object)} task=${AgentTraceTail(taskId)}`);
+    }
+  }
+
+  /**
+   * 取会话 id。
+   *
+   * ⚠ 只在**同一对话窗**内稳定（小艺侧一整段对话是同一个 UUID，2026-11-28 日志实证）。
+   *   取不到就返回空串：承接功能失效，其余一切照常 —— 不能因为拿不到 id 就丢请求。
+   */
+  private ctxIdOf(context: RequestContext): string {
+    try {
+      const cid: string | undefined = context.getContextId();
+      if (cid !== undefined && cid !== null && cid.length > 0) {
+        return cid;
+      }
+    } catch (e) {
+      AgentTrace.event('TASK', `getContextId 抛错 ${AgentTraceErr(e as Object)}`);
+    }
+    return '';
+  }
+
+  // ────────────────────────── 幂等（§3.3） ──────────────────────────
+
+  /** 命中返回上次的答复；没有 / 已过期返回空串 */
+  private idemGet(key: string): string {
+    const now: number = Date.now();
+    for (let i: number = this.idem.length - 1; i >= 0; i--) {
+      const e: IdemEntry = this.idem[i];
+      if (now - e.at > IDEM_TTL_MS) {
+        this.idem.splice(i, 1);
+        continue;
+      }
+      if (e.key === key) {
+        return e.text;
+      }
+    }
+    return '';
+  }
+
+  private idemPut(key: string, text: string): void {
+    // 空答复不缓存：下一次应当**重试**，而不是把"没有内容"回放出去
+    if (text.length === 0) {
+      return;
+    }
+    const now: number = Date.now();
+    for (let i: number = this.idem.length - 1; i >= 0; i--) {
+      if (now - this.idem[i].at > IDEM_TTL_MS || this.idem[i].key === key) {
+        this.idem.splice(i, 1);
+      }
+    }
+    const e: IdemEntry = { key: key, text: text, at: now };
+    this.idem.push(e);
+    while (this.idem.length > IDEM_MAX) {
+      this.idem.shift();
+    }
+  }
+
+  /** 取消 / 重开一个 task 时清掉它的回放条目，别把已取消的答案回给下一次 */
+  private idemDropTask(taskId: string): void {
+    for (let i: number = this.idem.length - 1; i >= 0; i--) {
+      if (this.idem[i].key.indexOf(`${taskId}|`) === 0) {
+        this.idem.splice(i, 1);
+      }
     }
   }
 
@@ -347,4 +549,29 @@ function AgentTraceErr(e: Object | undefined): string {
 /** taskId 后 8 位（够配对，又不把整串 UUID 铺满日志） */
 function AgentTraceTail(taskId: string): string {
   return taskId.length > 8 ? taskId.substring(taskId.length - 8) : taskId;
+}
+
+/**
+ * 幂等键：`taskId | method | 长度 | 滚动 hash`。
+ *
+ * ⚠ 必须带 taskId：同一对话窗里用户**真的会**连问两遍同一句（「今天有什么课」问两次），
+ *   那是两个 task，各答各的。只有同 task 同输入再来一次才是 IPC 重传。
+ * ⚠ 长度也进键：hash 只有 ~1e9 空间，加长度能让「同长度不同句」的碰撞再降一档。
+ */
+function idemKeyOf(taskId: string, method: string, input: string): string {
+  return `${taskId}|${method}|${input.length}|${hashOf(input)}`;
+}
+
+/**
+ * 31 进制滚动 hash → base36。
+ *
+ * ⚠ 不用 FNV-1a：`0x811c9dc5 * 0x01000193 ≈ 3.6e16` 超过 double 的 2^53 精度，
+ *   JS/ArkTS 里乘出来是**被截断过的**值，不同输入更容易撞。取模版没有这个问题。
+ */
+function hashOf(s: string): string {
+  let h: number = 5381;
+  for (let i: number = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) % 1000000007;
+  }
+  return h.toString(36);
 }

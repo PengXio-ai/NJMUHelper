@@ -2065,6 +2065,8 @@ export struct HomeView {
               .fontSize(this.campusBigSize(kind))
               .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
               .fontColor(this.campusValueColor(kind))
+              // 27vp 大字：模糊半径按 1.8 倍放大，否则方块还能数出位数
+              .blur(SensitiveText.blurOf(this.privacyRev) * 1.8)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)

@@ -485,12 +485,12 @@ export struct NoticeCenterPage {
         .width('100%')
         .alignItems(VerticalAlign.Center)
 
+        // 标题不设行数上限：公众号/新闻标题长短差异很大，2 行会把长标题裁成半句，
+        // 而消息中心是"扫标题决定点不点"的页面，裁掉的恰好是区分度最高的后半句。
         Text(it.title)
           .fontSize(14)
           .fontWeight(this.fwMode === 'follow' ? FontWeight.Normal : this.weight(false))
           .fontColor($r('app.color.text_primary'))
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
           .margin({ top: 6 })
 
@@ -500,7 +500,7 @@ export struct NoticeCenterPage {
             // 摘要与日期都是"要读的信息"，不是脚注：text_tertiary 对白卡只有 3.4:1，
             // 一屏十几条摞起来就是用户说的「整体发灰偏暗」。统一提到 text_secondary（5.4:1）。
             .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
             .margin({ top: 4 })

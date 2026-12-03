@@ -14,6 +14,7 @@ import { DataStore } from '../common/DataStore';
 import { LogStore } from '../common/LogStore';
 import { BackgroundRefresh } from '../common/BackgroundRefresh';
 import { FormRefresh } from '../form/FormRefresh';
+import { CalendarReminder } from '../common/CalendarReminder';
 
 export default class BackgroundWorkAbility extends WorkSchedulerExtensionAbility {
   /** 持有任务 Promise 引用，降低扩展进程在任务完成前被回收的概率（尽力而为） */
@@ -32,6 +33,8 @@ export default class BackgroundWorkAbility extends WorkSchedulerExtensionAbility
       DataStore.init(this.context);
       // 同一进程内给 FormRefresh 也注入一次：后台拉完数据后能顺手把桌面卡片推新
       FormRefresh.attach(this.context);
+      // 后台也要能对账日历通道（否则一整周没开应用就没人补写日程）
+      CalendarReminder.attach(this.context);
     } catch (e) {
       LogStore.log('后台', '初始化', '失败', LogStore.errorOf(e as Object));
     }

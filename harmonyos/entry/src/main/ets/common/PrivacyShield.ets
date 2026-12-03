@@ -16,7 +16,8 @@ import { LogStore } from './LogStore';
  *     直接怼在脸上」。
  *  2. **窗口隐私模式**（`window.setWindowPrivacyMode`）：系统截屏/录屏对本应用出黑，
  *     任务切换器里的预览快照也是空白。**常驻开启**，不是切后台时才开（见 apply 注释）。
- *  3. **敏感数值打码**：GPA / 学分 / 余额 / 学号打成 ●●●，见 `SensitiveText`。
+ *  3. **敏感数值打码**：GPA / 学分 / 余额 / 学号打成马赛克色带（■■■ + 模糊），
+ *     见 `SensitiveText.masked()` / `SensitiveText.blurOf()`。
  *
  * ── 与 DLP 防窥的分工 ────────────────────────────────────────────────
  *  - DLP：**旁人正在看**时动态遮罩（需系统权限，将来放开即生效）
@@ -30,7 +31,7 @@ export class PrivacyShield {
   static readonly KEY_SHOT: string = 'privacy_shot';
   /** 离开多久回来才遮挡（毫秒）。缺省 30000；白名单由设置页给，脏值回落默认。 */
   static readonly KEY_AWAY_MS: string = 'privacy_away_ms';
-  /** 「隐藏敏感数字」开关。默认关（新用户一进来全是圆点会以为没加载出来）。 */
+  /** 「隐藏敏感数字」开关。默认关（新用户一进来全是方块会以为没加载出来）。 */
   static readonly KEY_NUMBERS: string = 'privacy_numbers';
   /** AppStorage：遮罩是否正在显示（PrivacyShieldOverlay 订阅） */
   static readonly KEY_OVERLAY: string = 'privacyShield';
@@ -311,19 +312,53 @@ export class PrivacyShield {
  * rev 参数能在**不动样式**的前提下拿到同一份响应式能力。
  */
 export class SensitiveText {
-  /** 打码占位符：与数字位数相当但封顶，16 位学号不该占满整行 */
-  private static readonly DOT: string = '●';
-  private static readonly MAX_DOTS: number = 6;
+  /**
+   * 打码占位符：实心方块（马赛克像素块），与数字位数相当但封顶。
+   *
+   * ⚠ 不复用 `█░`（U+2588 等 Block Elements）：那些码位在鸿蒙默认中文字体里缺字，
+   *   会渲染成豆腐块。`■`(U+25A0) 属 GB2312 第 1 区符号，与 `●` 同一 EAW=Ambiguous
+   *   量宽档，换过来不会改变任何格子的宽度预算。
+   */
+  private static readonly BLOCK: string = '■';
+  private static readonly MAX_BLOCKS: number = 6;
+  /**
+   * 马赛克上的高斯模糊半径。
+   *
+   * 3.2 是"够糊但不成一团"的临界：方块边缘被抹平连成一条色带，既读不出位数节奏，
+   * 也不会糊到发灰看起来像加载失败。**必须配合 `blurOf()` 用**，只换字符不糊，
+   * 观感仍然是"一排方块"，不是马赛克。
+   */
+  private static readonly BLUR: number = 3.2;
 
   static needMask(): boolean {
     return PrivacyShield.maskNumbers();
   }
 
   /**
+   * 马赛克模糊半径（0 = 不打码，调用点直接 `.blur(...)`）。
+   *
+   * 用法：
+   * ```ts
+   * Text(SensitiveText.masked(this.value, this.privacyRev))
+   *   .blur(SensitiveText.blurOf(this.privacyRev))
+   * ```
+   * `blur` 只影响绘制、不影响布局，所以打码前后数值占的宽度完全一致，
+   * 不会因为开了开关就把同一排统计格撑得高低不齐。
+   */
+  static blurOf(rev: number): number {
+    // rev 同 masked()：只用来登记响应式依赖
+    if (rev < 0 || !PrivacyShield.maskNumbers()) {
+      return 0;
+    }
+    return SensitiveText.BLUR;
+  }
+
+  /**
    * 按开关决定返回原文还是打码文本。
    *
-   * 只把**数字**换成 ●：小数点、百分号、斜杠、括号保留，这样 `3.62` → `●.●●`、
-   * `85.5%` → `●●.●%`，既能看出"这里是个数字"，又读不出具体值。
+   * 只把**数字**换成 ■：小数点、百分号、斜杠、括号保留，这样 `3.62` → `■.■■`、
+   * `85.5%` → `■■.■%`，既能看出"这里是个数值"，又读不出具体值。
+   * 配合 `blurOf()` 的模糊，最终呈现是一条马赛克色带。
    * 非数字内容（"暂无"、"未公布"）原样返回 —— 打码一个不存在的数值没有意义。
    */
   static masked(value: string, rev: number): string {
@@ -332,12 +367,12 @@ export class SensitiveText {
       return value;
     }
     let out: string = '';
-    let dots: number = 0;
+    let blocks: number = 0;
     for (let i: number = 0; i < value.length; i++) {
       const ch: string = value.charAt(i);
       if (ch >= '0' && ch <= '9') {
-        dots++;
-        out += dots <= SensitiveText.MAX_DOTS ? SensitiveText.DOT : '';
+        blocks++;
+        out += blocks <= SensitiveText.MAX_BLOCKS ? SensitiveText.BLOCK : '';
       } else {
         out += ch;
       }

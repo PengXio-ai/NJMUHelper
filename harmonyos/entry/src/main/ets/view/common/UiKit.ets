@@ -260,6 +260,8 @@ export struct StatCell {
         // 表达式必须读 this.fwMode 才登记依赖（静态函数内读 AppStorage 不登记）
         .fontWeight(this.fwMode === 'follow' ? FontWeight.Bold : AppearanceStore.fontWeight(FontWeight.Bold))
         .fontColor(this.color)
+        // 打码时把方块糊成一条马赛克色带（blur 只改绘制，不改布局 ⇒ 格子宽度不变）
+        .blur(SensitiveText.blurOf(this.privacyRev))
         // 统计格只分到 1/n 宽：`100.00`、`¥1234.50` 折行会把同一排的格子撑成高低不齐
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })

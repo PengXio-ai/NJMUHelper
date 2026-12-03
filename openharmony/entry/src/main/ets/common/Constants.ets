@@ -145,9 +145,18 @@ export class Const {
   static readonly ROUTE_LANGUAGE: string = 'LanguagePage';
   /** 桌面卡片管理（6 张卡片预览 + 立即刷新） */
   static readonly ROUTE_CARD_MANAGE: string = 'CardManagePage';
+  /**
+   * 单张卡片的外观编辑页（自定义底色/前景色 + 实时预览）。
+   *
+   * 入口有两处：卡片管理页每张已添加卡片的「外观」按钮，以及卡片本身右上角的
+   * 小齿轮热区（postCardAction → router）。目标卡片由 `AppState.formEditId` 承载 ——
+   * 本项目全部二级页都是「无参构造 + 读 AppState」的模式（没有任何页面用
+   * `getParamByName`），沿用同一套，别为这一页单独引入路由参数。
+   */
+  static readonly ROUTE_CARD_APPEARANCE: string = 'CardAppearancePage';
   /** 课表原文件（原始导入识别文件）查看页：课表页底部「课表原文件」入口 */
   static readonly ROUTE_COURSE_RAW: string = 'CourseRawPage';
-  /** 快捷选课（BETA）：移植自参考项目的正方选课/抢课模块，入口在「我的」学业情况下方 */
+  /** 快捷选课：移植自参考项目的正方选课/抢课模块，入口在「我的」学业情况下方 */
   static readonly ROUTE_QUICK_SELECT: string = 'QuickSelectPage';
   static readonly ROUTE_EMPTY_ROOM: string = 'KxjsPage';
   static readonly ROUTE_NEWS_DETAIL: string = 'NewsDetailPage';
@@ -181,6 +190,26 @@ export class Const {
    */
   static readonly ROUTE_ECARD: string = 'EcardPage';
 
+  // ─────────────────────── 南依助手（小艺智能体入口）───────────────────────
+  //
+  // 应用内**不自己画对话界面**：官方做法是 Agent Framework Kit 的 FunctionComponent，
+  // 点一下由系统把小艺对话窗口拉起来，问答、多轮、语音全在小艺里完成，
+  // 本应用只负责提供数据（端 A2A：NjmuAgentExtAbility + AgentQuery）。
+  //
+  // agentId 是智能体的唯一标识，在小艺开放平台**创建智能体后**从「智能体配置页的网址链接」里取，
+  // 形如 `agentproxy...` 或 `agent...`（长度 1~64）。它不是 bundleName，也不能自己编。
+  // 取法：配置页网址里 `?agentId=` 后面那一段，到下一个 `&` 为止。
+  // ⚠ 平台侧改了智能体（重建 / 换模式）agentId 会变，届时只改这一个常量。
+  /** 小艺开放平台上的「南依助手」智能体 ID（空串＝尚未从平台取得，入口按钮不会渲染） */
+  static readonly AGENT_ID: string = 'agentb5320b36248f4081b793bdd775cfa819';
+  /**
+   * 拉起智能体时预填给用户的第一句话。
+   * 用 getter：切换界面语言要跟着变，static readonly 只会求值一次。
+   */
+  static get AGENT_QUERY(): string {
+    return T('今天有什么课');
+  }
+
   /** 教务系统网址（应用内 WebView 打开）。南医大教务系统域名 jwpt.njmu.edu.cn（2026-10 抓包实测，非旧 IP 202.195.176.76）。 */
   static readonly WEB_PORTAL_URL: string = 'https://jwpt.njmu.edu.cn/jwglxt/xtgl/index_initMenu.html';
   /** 教务系统登录页（应用内 WebView 打开，"网页版登录"切换到「教务系统」时使用） */
@@ -205,7 +234,7 @@ export class Const {
   /**
    * ── 一卡通（yktcx.njmu.edu.cn，2011 老查询系统）──
    *
-   * 三套一卡通系统里只有这套是原生客户端能复现的：
+   * 三套一卡通系统里只有这套是原生客户端能完整复现的：
    *   · `ecard.njmu.edu.cn`（新服务平台）校外不可达，且圈存/网费/水电费都在那边 → 本期不做
    *   · `ydpt.njmu.edu.cn`（慧新e校 H5）**2026-11-25 实测判死**：CAS SSO 入口 302 到内网
    *     `http://20.20.21.68:60021/cas/redirect/null`（校外 TCP 超时），且 CAS 对

@@ -8,6 +8,7 @@ import { Const } from '../common/Constants';
 import { PageHeader } from './common/UiKit';
 import { T } from '../common/I18n';
 import { NavImmersive } from '../common/NavImmersive';
+import { PrivacyHosted } from '../common/PrivacyHosted';
 
 @Component
 export struct PrivacyPage {
@@ -16,6 +17,15 @@ export struct PrivacyPage {
   @StorageProp('topInsetPx') topInsetPx: number = 0;
   @StorageProp('bottomInsetPx') bottomInsetPx: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
+  /**
+   * 托管侧的隐私声明链接（空串 = 用内置正文）。
+   *
+   * 官方 FAQ：「应用内（如设置、关于我们）的隐私声明链接需要调用 `getAppPrivacyMgmtInfo` 查询」
+   * 「应用内不应出现非标隐私声明的相关链接」。内置 `rawfile/privacy.html` 就是非标链接 ——
+   * 托管接管后必须展示托管那一条，否则正文与系统弹窗里的不是同一份，审核会当成两套协议。
+   * 取不到（未接托管 / 未配）时回落内置正文，未接托管的设备仍有合法入口。
+   */
+  private hostedUrl: string = '';
   /**
    * Web 静止判定定时器。
    *
@@ -44,12 +54,24 @@ export struct PrivacyPage {
     }
   }
 
+  aboutToAppear(): void {
+    // 只在托管真正接管时改用托管链接：type 必须是 FULL_MODE。
+    // `linkOf` 失败返回空串，自动回落内置正文（未接托管的场景照常可看）。
+    this.hostedUrl = PrivacyHosted.hostedActive()
+      ? PrivacyHosted.linkOf(PrivacyHosted.LINK_PRIVACY) : '';
+  }
+
+  /** Web 源：有托管链接用托管，否则内置正文（两处唯一入口，避免重复写三元） */
+  private webSrc(): string | Resource {
+    return this.hostedUrl.length > 0 ? this.hostedUrl : $rawfile('privacy.html');
+  }
+
   build() {
     NavDestination() {
       // 悬浮顶栏：正文(网页)占满全屏，上滑网页内容可从渐变下层透出
       Stack({ alignContent: Alignment.TopStart }) {
         // 协议正文（本地 rawfile HTML）：悬浮顶栏 + 网页全屏；加载完成后在文档头部注入可随滚动移动的留白段
-        Web({ src: $rawfile('privacy.html'), controller: this.controller })
+        Web({ src: this.webSrc(), controller: this.controller })
           .width('100%')
           .height('100%')
           .backgroundColor(Color.Transparent)
